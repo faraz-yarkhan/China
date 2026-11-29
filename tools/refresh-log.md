@@ -2,6 +2,20 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-11-30 — weekly refresh
+- **Exchange rates:** RBA 27 Nov: A$1 = ¥4.4380 (rba.gov.au), HK$5.2185 (ozfinancehub, RBA-sourced) → CNY unchanged at
+  A$0.225; HK$1 ≈ A$0.192 (was 0.191); MOP 1 ≈ A$0.186 (peg).
+- **Entry rules:** no 2027 extension yet. At the 17 Nov MFA briefing spokesperson Guo Jiakun said China "is assessing
+  relevant policies" (referchina, deeparrival, chopmarkchina). Wording unchanged; still ends 31 Dec 2026.
+- **Flights:** Shenzhen Airlines SYD–SZX still due 14 Dec, 4/week; ZH816 dep SYD 22:30 arr SZX 05:25, ZH815 dep SZX
+  00:20 arr SYD 13:40 (Aerotime, Traveltalk — Sept announcements, no later change found). Times added to the note.
+- **Hotels:** Sofitel Xi'an on Renmin Square confirmed (Accor, Michelin 2025); Wynn Palace operating (World's 50 Best
+  extended list 2026, extension approved July 2026). No closure news found for the other suggested hotels; not each
+  individually confirmed.
+- **Day trips:** Furongzhen → Zhangjiajie West last train not confirmed (Jishou departures run to 22:14 per
+  travelchinaguide, Apr 2026); "around 21:30–21:50 — check 12306" left as the safe wording.
+- Climate: not re-checked (rarely changes).
+
 ## 2026-11-23 — weekly refresh
 - **Exchange rates (A$ weaker):** RBA 19 Nov: A$1 = ¥4.4512, HK$5.2382 (18 Nov: ¥4.4798, HK$5.2722) → 1 CNY ≈ A$0.225
   (was 0.218), HK$1 ≈ A$0.191 (was 0.187), MOP 1 ≈ A$0.185 (peg). Source: rba.gov.au exchange-rate RSS, ozfinancehub.

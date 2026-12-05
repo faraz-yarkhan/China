@@ -2356,7 +2356,7 @@ Request: ${txt.trim()}`;
         <div class="fact"><b>${state.pace === "relaxed" ? "Relaxed" : "Balanced"}</b><span>Pace</span></div>
       </div>
       <div class="notes">${notes.map(([k, t, h]) => `<div class="note ${k}"><b class="tag">${t}</b><span>${h}</span></div>`).join("")}</div>
-      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
+      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
     </div>`;
 
     const tabs = `<div class="tabs" role="tablist">
@@ -3374,6 +3374,249 @@ ${pv}
     }
   });
 
+  /* ---------- Excel: the itinerary as an editable, printable workbook (ExcelJS from cdnjs) ----------
+     Same content and colours as the print layout: an overview, one printed page per day, key information,
+     a checklist and phrases. Times and dates are real Excel values, so they can be edited and sorted. */
+  const XLSX_LIB = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+  const XL = { seal: "FFB3302A", sealSoft: "FFF7E4E1", ink: "FF17202B", muted: "FF586373", line: "FFD9DDE1", paper: "FFF3F4F2", white: "FFFFFFFF",
+    jade: "FF1D7556", jadeSoft: "FFE0F0E8", sky: "FF2B5C8A", skySoft: "FFE2ECF5", gold: "FF8C620E", goldSoft: "FFF5EBD6" };
+  const XL_KIND = { sight: ["Sight", XL.seal], meal: ["Meal", XL.jade], breakfast: ["Breakfast", XL.jade], prayer: ["Prayer", XL.jade], travel: ["Travel", XL.sky], flight: ["Flight", XL.sky],
+    cafe: ["Café", XL.gold], shop: ["Shopping", XL.gold], hotel: ["Hotel", XL.ink], rest: ["Rest", XL.muted], free: ["Free time", XL.muted], custom: ["Own plan", XL.ink] };
+  let xlsxBusy = false;
+
+  function xlText(t) { return withAUD(plain(t)).replace(/\s+/g, " ").replace(/\s*↗/g, "").trim(); }
+  // Excel stores dates as days, times as fractions of a day; dates go in as UTC midnight so no time zone shifts them
+  const xlDate = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const xlTime = (m) => ((((Math.round(m) % 1440) + 1440) % 1440) / 1440);
+  const xlMap = (ll, name) => `https://maps.apple.com/?q=${encodeURIComponent(name)}&ll=${ll[0]},${ll[1]}`;
+
+  function xlSheet(wb, name, cols, landscape) {
+    const ws = wb.addWorksheet(name, { views: [{ showGridLines: false }] });
+    ws.columns = cols.map((w) => ({ width: w }));
+    ws.pageSetup = { paperSize: 9, orientation: landscape ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+      horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.55, bottom: 0.55, header: 0.25, footer: 0.25 } };
+    ws.headerFooter = { oddFooter: `&L&8China && Hong Kong Trip Planner · ${name}&R&8Page &P of &N` }; // && prints a single &
+    return ws;
+  }
+  // Wrapped text: give each row a height that fits its longest cell (Excel, Numbers and Sheets don't all auto-fit)
+  function xlFit(ws, row, base) {
+    let lines = 1;
+    row.eachCell((cell, n) => {
+      const merged = cell.isMerged && cell.master !== cell;
+      if (merged) return;
+      let w = ws.getColumn(n).width || 10;
+      if (cell.isMerged) { let k = n + 1; while (k <= ws.columnCount && ws.getCell(row.number, k).master === cell) { w += ws.getColumn(k).width || 10; k++; } }
+      const v = cell.value == null ? "" : typeof cell.value === "object" && cell.value.text != null ? cell.value.text : String(cell.value);
+      const size = (cell.font && cell.font.size) || 10;
+      // Chinese characters are about twice as wide as Latin letters; bigger fonts fit fewer per line
+      const len = (s) => s.length + (s.match(/[\u2E80-\u9FFF\uFF00-\uFFEF]/g) || []).length;
+      const per = Math.max(4, (w * 1.05 * 10) / size);
+      const l = v.split("\n").reduce((a, s) => a + Math.max(1, Math.ceil(len(s) / per)), 0) * (size / 10);
+      if (l > lines) lines = l;
+    });
+    row.height = Math.max(base || 15, Math.ceil(lines * 13 + 3));
+  }
+  const xlFont = (o) => Object.assign({ name: "Arial", size: 10, color: { argb: XL.ink } }, o || {});
+  const xlFill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+  const xlLine = { bottom: { style: "thin", color: { argb: XL.line } } };
+  function xlTitle(ws, row, text, sub, span) {
+    ws.mergeCells(row, 1, row, span);
+    const c = ws.getCell(row, 1);
+    c.value = text; c.font = xlFont({ size: 18, bold: true }); c.border = { bottom: { style: "medium", color: { argb: XL.seal } } };
+    ws.getRow(row).height = 28;
+    if (sub) { ws.mergeCells(row + 1, 1, row + 1, span); const s = ws.getCell(row + 1, 1); s.value = sub; s.font = xlFont({ size: 9, color: { argb: XL.muted } }); s.alignment = { wrapText: true, vertical: "top" }; xlFit(ws, ws.getRow(row + 1)); }
+    return row + (sub ? 3 : 2);
+  }
+  function xlHead(ws, row, labels) {
+    const r = ws.getRow(row);
+    labels.forEach((l, k) => { const c = r.getCell(k + 1); c.value = l; c.font = xlFont({ bold: true, size: 9, color: { argb: XL.white } }); c.fill = xlFill(XL.ink); c.alignment = { vertical: "middle", wrapText: true }; });
+    r.height = 18;
+    return row + 1;
+  }
+  function xlBand(ws, row, text, span, fill, color, size) {
+    ws.mergeCells(row, 1, row, span);
+    const c = ws.getCell(row, 1);
+    c.value = text; c.font = xlFont({ bold: true, size: size || 12, color: { argb: color || XL.white } }); c.fill = xlFill(fill || XL.seal); c.alignment = { vertical: "middle" };
+    ws.getRow(row).height = 22;
+    return row + 1;
+  }
+  function xlNote(ws, row, text, span, opts) {
+    ws.mergeCells(row, 1, row, span);
+    const c = ws.getCell(row, 1);
+    c.value = text; c.font = xlFont(Object.assign({ size: 9 }, opts || {})); c.alignment = { wrapText: true, vertical: "top" };
+    xlFit(ws, ws.getRow(row));
+    return row + 1;
+  }
+
+  function buildWorkbook(plan, c) {
+    const wb = new window.ExcelJS.Workbook();
+    wb.creator = "China & Hong Kong Trip Planner";
+    wb.created = new Date();
+    const dates = c.startD ? fmtDate(c.startD) + " – " + fmtDate(c.endD) : "Dates not set";
+    const routeTxt = [fromSyd() ? "Sydney" : null].filter(Boolean).concat(state.stops.map((s) => `${CITIES[s.city].name} (${s.nights}N)`), [fromSyd() ? "Sydney" : null].filter(Boolean)).join(" → ");
+
+    // 1. Overview
+    let ws = xlSheet(wb, "Overview", [7, 15, 16, 52, 40]);
+    let r = xlTitle(ws, 1, `${state.days}-day trip · ${dates}`, `${routeTxt}\n${refreshLine()}`, 5);
+    r = xlHead(ws, r, ["Day", "Date", "City", "Plan", "Stay"]);
+    ws.pageSetup.printTitlesRow = `${r - 1}:${r - 1}`;
+    plan.days.forEach((d, i) => {
+      const row = ws.getRow(r++);
+      row.values = [i + 1, d.date ? xlDate(d.date) : "", `${d.city.name} ${d.city.zh}`, xlText(dayTitle(d)) + (KIND[d.kind] ? ` (${KIND[d.kind]})` : ""), stayName(d.city)];
+      row.eachCell((cell) => { cell.font = xlFont(); cell.alignment = { wrapText: true, vertical: "top" }; cell.border = xlLine; });
+      row.getCell(1).font = xlFont({ bold: true, color: { argb: XL.seal } }); row.getCell(1).alignment = { horizontal: "center", vertical: "top" };
+      if (d.date) row.getCell(2).numFmt = "ddd d mmm";
+      if (i % 2) row.eachCell((cell) => { cell.fill = xlFill(XL.paper); });
+      xlFit(ws, row);
+    });
+    r++;
+    r = xlBand(ws, r, "Notes", 5, XL.paper, XL.ink, 11);
+    c.notes.filter((n) => n[1] !== "Example").forEach(([, t, h]) => { r = xlNote(ws, r, `${t}: ${xlText(h)}`, 5, { size: 10 }); });
+
+    // 2. Itinerary — one printed page per day, like the print layout
+    ws = xlSheet(wb, "Itinerary", [6, 13, 7, 7, 10, 34, 48, 44, 18, 8], true);
+    r = xlTitle(ws, 1, "Day by day", "Edit any cell: times are real times (hh:mm) and dates real dates. Each day prints on its own page.", 10);
+    r = xlHead(ws, r, ["Day", "Date", "Start", "End", "Type", "What", "Details", "Getting there", "Cost", "Map"]);
+    ws.pageSetup.printTitlesRow = `${r - 1}:${r - 1}`;
+    ws.views = [{ state: "frozen", ySplit: r - 1, showGridLines: false }];
+    plan.days.forEach((d, i) => {
+      const firstInCity = d.kind === "arrival" || d.kind === "transfer";
+      r = xlBand(ws, r, `Day ${i + 1}${d.date ? " · " + fmtDate(d.date) : ""} · ${d.city.name} ${d.city.zh} — ${xlText(dayTitle(d))}${KIND[d.kind] ? " · " + KIND[d.kind] : ""}`, 10);
+      const meta = [];
+      if (firstInCity) meta.push(`Stay: ${userHotel(d.city) ? stayName(d.city) + " (your hotel)" : d.city.stay.area}. Halal near hotel: ${eatNear(d.city, stayLL(d.city), 2).located.map((h) => h.n).join("; ") || d.city.halalTip}`);
+      if (d.date && wxPlain(d)) meta.push(wxPlain(d));
+      if (meta.length) r = xlNote(ws, r, xlText(meta.join("\n")), 10, { italic: true, color: { argb: XL.muted } });
+      timelineFor(d, i).forEach((x) => {
+        const slot = x.pid ? d.slots.find((s) => s.type === "act" && s.p.id === x.pid) : null;
+        const p = slot ? slot.p : null;
+        const kind = XL_KIND[x.k] || [x.k, XL.ink];
+        const details = [p ? firstSentence(p.d) : "", x.note || "", p && p.h ? "Allow " + p.h + "." : ""].filter(Boolean).join(" ");
+        const row = ws.getRow(r++);
+        row.values = [i + 1, d.date ? xlDate(d.date) : "", xlTime(x.start), xlTime(Math.max(x.end, x.start)), kind[0], x.title, xlText(details), slot ? xlText(slot.how.text) : "", p && p.c ? xlText(p.c) : "", ""];
+        if (x.ll) row.getCell(10).value = { text: "Map ↗", hyperlink: xlMap(x.ll, x.title) };
+        row.eachCell({ includeEmpty: true }, (cell, n) => { if (n > 10) return; cell.font = xlFont({ size: 9 }); cell.alignment = { wrapText: true, vertical: "top" }; cell.border = xlLine; });
+        row.getCell(1).font = xlFont({ size: 9, color: { argb: XL.muted } }); row.getCell(1).alignment = { horizontal: "center", vertical: "top" };
+        row.getCell(2).font = xlFont({ size: 9, color: { argb: XL.muted } });
+        if (d.date) row.getCell(2).numFmt = "ddd d mmm";
+        row.getCell(3).numFmt = "hh:mm"; row.getCell(4).numFmt = "hh:mm";
+        row.getCell(3).font = xlFont({ size: 9, bold: true });
+        row.getCell(5).font = xlFont({ size: 9, bold: true, color: { argb: kind[1] } });
+        row.getCell(6).font = xlFont({ size: 10, bold: true, color: { argb: kind[1] } });
+        if (x.ll) row.getCell(10).font = xlFont({ size: 9, color: { argb: XL.sky }, underline: true });
+        xlFit(ws, row);
+      });
+      if (d.back && d.kind !== "depart" && !timelineFor(d, i).some((x) => /^Back to the hotel/.test(x.title))) r = xlNote(ws, r, "Back to the hotel: " + xlText(d.back.text), 10, { color: { argb: XL.muted } });
+      if (i < plan.days.length - 1) ws.getRow(r - 1).addPageBreak();
+    });
+
+    // 3. Key information
+    ws = xlSheet(wb, "Key info", [24, 96]);
+    r = xlTitle(ws, 1, "Key information", refreshLine(), 2);
+    const kv = (k, v, link) => {
+      const row = ws.getRow(r++);
+      row.getCell(1).value = k; row.getCell(1).font = xlFont({ bold: true }); row.getCell(1).alignment = { vertical: "top", wrapText: true };
+      row.getCell(2).value = link ? { text: v, hyperlink: link } : v;
+      row.getCell(2).font = xlFont(link ? { color: { argb: XL.sky }, underline: true } : {}); row.getCell(2).alignment = { vertical: "top", wrapText: true };
+      row.eachCell((cell) => { cell.border = xlLine; });
+      xlFit(ws, row);
+    };
+    const T = { lux: "Luxury", mid: "Mid-range", budget: "Budget", booked: "Booked" };
+    c.ids.filter((v, k, a) => a.indexOf(v) === k).forEach((id) => {
+      const ct = CITIES[id];
+      r = xlBand(ws, r, `${ct.name} ${ct.zh}`, 2);
+      kv("Stay", userHotel(ct) ? stayName(ct) + " (your hotel)" : ct.stay.area);
+      kv("Hotels", ct.hotels.map((h) => `${h.n} (${T[h.tier] || h.tier})`).join("; "));
+      kv("Halal food", ct.halal.map((h) => h.n).join("; ") || ct.halalTip);
+      if (ct.mosques.length) kv("Mosques", ct.mosques.map((m) => m.n).join("; "));
+      kv("Getting around", xlText(ct.getAround));
+      r++;
+    });
+    // Border forms, with the official links (same steps as Before you go)
+    const tmp = document.createElement("div");
+    tmp.innerHTML = formsPanel(c.ids, c.ids.some((id) => CITIES[id].region === "mainland"), c.ids.some((id) => CITIES[id].region === "hk"), c.ids.some((id) => CITIES[id].region === "mo"));
+    r = xlBand(ws, r, "Forms at each border — step by step", 2);
+    Array.prototype.forEach.call(tmp.querySelectorAll("li"), (li, k) => {
+      const b = li.querySelector("b");
+      const head = b ? b.textContent.replace(/:\s*$/, "") : "Step " + (k + 1);
+      const body = xlText(li.textContent.replace(head, "").replace(/^\s*:\s*/, ""));
+      kv(`${k + 1}. ${head}`, body.charAt(0).toUpperCase() + body.slice(1));
+      Array.prototype.forEach.call(li.querySelectorAll("a"), (a) => { if (/^https:\/\//.test(a.href)) kv("", `${a.textContent.replace(/\s*↗/, "").trim()} — ${a.hostname.replace(/^www\./, "")}`, a.href); });
+    });
+    r++;
+    r = xlBand(ws, r, "Good to know", 2);
+    kv("Emergencies", `Mainland: police 110, ambulance 120, fire 119. Hong Kong & Macau: 999.${isAU() ? " Australian Consular Emergency Centre (24 h): +61 2 6261 3305." : ""}`);
+    if (fromSyd()) { kv("Flight out", `Sydney → ${CITIES[c.arrId].name}: ${SYD_FLIGHTS[c.arrId] ? SYD_FLIGHTS[c.arrId].text : ""}`); kv("Flight home", `${CITIES[c.depId].name} → Sydney: ${SYD_FLIGHTS[c.depId] ? SYD_FLIGHTS[c.depId].text : ""}`); }
+    kv("Money", xlText("Link a Visa/Mastercard to Alipay and WeChat Pay before leaving (no fee up to ¥200, then 3%). Carry ¥500–1,000 cash."));
+    kv("Rates", DATA_INFO.ratesNote);
+
+    // 4. Checklist
+    ws = xlSheet(wb, "Checklist", [6, 60, 16, 26]);
+    r = xlTitle(ws, 1, "Pre-departure checklist", "Type x in the box column as you go.", 4);
+    checklistItems().forEach((t) => {
+      const row = ws.getRow(r++);
+      row.getCell(1).value = "☐"; row.getCell(1).alignment = { horizontal: "center", vertical: "top" }; row.getCell(1).font = xlFont({ size: 12 });
+      ws.mergeCells(row.number, 2, row.number, 4);
+      row.getCell(2).value = xlText(t); row.getCell(2).font = xlFont(); row.getCell(2).alignment = { wrapText: true, vertical: "top" };
+      row.getCell(1).border = xlLine; row.getCell(2).border = xlLine;
+      xlFit(ws, row);
+    });
+    r++;
+    r = xlBand(ws, r, "Bookings", 4, XL.paper, XL.ink, 11);
+    r = xlHead(ws, r, ["", "What", "Date", "Reference"]);
+    for (let k = 0; k < 10; k++) { const row = ws.getRow(r++); row.height = 20; [2, 3, 4].forEach((n) => { row.getCell(n).border = xlLine; row.getCell(n).font = xlFont(); }); }
+
+    // 5. Phrases
+    ws = xlSheet(wb, "Phrases", [40, 30, 34]);
+    r = xlTitle(ws, 1, "Phrases", "", 3);
+    r = xlBand(ws, r, "Halal card — show this to staff", 3, XL.jade);
+    r = xlNote(ws, r, HALAL_CARD, 3, { size: 14 });
+    r = xlNote(ws, r, "I am Muslim and only eat halal food. Please don't use pork, lard, pork-bone broth, alcohol or cooking wine. If this dish is not halal, please tell me. Thank you!", 3, { color: { argb: XL.muted } });
+    r++;
+    const rows = PHRASES.reduce((acc, ph) => acc.concat([[ph[0]]], ph[1]), []).concat(c.hasHK || c.hasMO ? [["Cantonese (Hong Kong & Macau)"]].concat(CANTONESE.map((x) => [x[0], x[1], x[3]])) : []);
+    rows.forEach((x) => {
+      if (x.length === 1) { r = xlBand(ws, r, x[0], 3, XL.paper, XL.ink, 11); return; }
+      const row = ws.getRow(r++);
+      row.values = [plain(x[0]), plain(x[1]), plain(x[2] || "")];
+      row.getCell(1).font = xlFont(); row.getCell(2).font = xlFont({ size: 12 }); row.getCell(3).font = xlFont({ italic: true, color: { argb: XL.sky } });
+      row.eachCell((cell) => { cell.alignment = { wrapText: true, vertical: "top" }; cell.border = xlLine; });
+      xlFit(ws, row);
+    });
+    return wb;
+  }
+
+  // The downloads capability on the claude.ai page (null elsewhere, or when the viewer can't save files)
+  function claudeDownloads() {
+    try { return window.claude && typeof window.claude.use === "function" ? window.claude.use("downloads").then((d) => d || null, () => null) : Promise.resolve(null); }
+    catch (e) { return Promise.resolve(null); }
+  }
+  async function makeExcel() {
+    if (xlsxBusy || !lastPlan || !lastPrintArgs) return;
+    xlsxBusy = true;
+    try {
+      if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }
+      toast("Making your Excel file… (needs internet the first time)");
+      await loadScript(XLSX_LIB);
+      if (!window.ExcelJS) throw new Error("lib");
+      const wb = buildWorkbook(lastPlan, lastPrintArgs);
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const name = `China trip itinerary (${state.days} days).xlsx`;
+      if (window.NO_PRINT) {
+        const dl = await claudeDownloads();
+        if (!dl) { toast("Saving files isn't available in this view. Open the planner on the web or the downloaded HTML file to get the Excel file."); return; }
+        try { await dl.save({ filename: name, data: blob }); toast("Excel file saved."); }
+        catch (err) {
+          const code = err && err.code;
+          if (code === "declined") toast("Download cancelled.");
+          else if (code === "rate_limited") toast("A save is already waiting for you — answer that first, then try again.");
+          else toast("Saving files isn't available in this view. Open the planner on the web to get the Excel file.");
+        }
+      } else deliverFile(blob, name, "Excel file", "Opens in Excel, Numbers or Google Sheets. Each day prints on its own A4 page.");
+    } catch (e) {
+      toast("Couldn't make the Excel file — check your internet connection and try again.");
+    } finally { xlsxBusy = false; }
+  }
+
   /* ---------- PDF: the compact print layout, rendered page by page (html2canvas + jsPDF from cdnjs) ---------- */
   const PDF_LIBS = ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
   function loadScript(src) {
@@ -3630,6 +3873,7 @@ ${pv}
     if (e.target.closest("[data-print]")) doPrint();
     if (e.target.closest("[data-save]")) saveOffline();
     if (e.target.closest("[data-pdf]")) makePDF();
+    if (e.target.closest("[data-xlsx]")) makeExcel();
     if (e.target.closest("[data-closehelp]")) { const h = $("#printHelp"); if (h) h.hidden = true; }
     if (e.target.closest("[data-pvscreen]")) { const h = $("#printHelp"); if (h) h.hidden = true; showPrintLayout(true); }
     if (e.target.closest("[data-pvexit]")) showPrintLayout(false);

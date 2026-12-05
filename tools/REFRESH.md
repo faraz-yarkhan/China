@@ -57,4 +57,5 @@ rest. If a run can't get through everything, say which items were skipped in the
 Always update `DATA_INFO.refreshed`, add a log entry, commit and publish, even if nothing changed. Before publishing,
 compare the live page's files with `.build/site/`: if the page has changes that aren't in this repo, merge them in
 first (three-way merge against the commit the page was built from) rather than overwriting them. Publishing without
-`capabilities` keeps the page's existing ones (it uses `sample` for "Ask Claude").
+`capabilities` keeps the page's existing ones (it uses `sample` for "Ask Claude" and `downloads` for
+"Download Excel"). If you ever must pass `capabilities`, restate both: `{sample: {}, downloads: true}`.

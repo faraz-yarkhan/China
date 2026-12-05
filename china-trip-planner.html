@@ -1281,6 +1281,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <button type="submit" class="btn primary" id="go">Build my itinerary</button>
     <button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info</button>
     <button type="button" class="btn print-btn" data-pdf>📄 Download itinerary as PDF</button>
+    <button type="button" class="btn print-btn" data-xlsx>📊 Download itinerary as Excel</button>
     <button type="button" class="btn" data-save>⬇ Save offline copy (iPhone &amp; Android)</button>
   </form>
 
@@ -5890,7 +5891,8 @@ ${pv}
     catch (e) { return Promise.resolve(null); }
   }
   async function makeExcel() {
-    if (xlsxBusy || !lastPlan || !lastPrintArgs) return;
+    if (xlsxBusy) return;
+    if (!lastPlan || !lastPrintArgs) { toast("Build your itinerary first, then download it as Excel."); return; }
     xlsxBusy = true;
     try {
       if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }

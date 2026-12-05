@@ -3590,7 +3590,8 @@ ${pv}
     catch (e) { return Promise.resolve(null); }
   }
   async function makeExcel() {
-    if (xlsxBusy || !lastPlan || !lastPrintArgs) return;
+    if (xlsxBusy) return;
+    if (!lastPlan || !lastPrintArgs) { toast("Build your itinerary first, then download it as Excel."); return; }
     xlsxBusy = true;
     try {
       if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }

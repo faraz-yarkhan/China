@@ -8,6 +8,8 @@ Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
   links, A$ prices), Key info (with border-form links), Checklist, Phrases. A4, fit to width, repeating header row.
 - On the claude.ai page it saves through the page's `downloads` capability (declared with `sample`); elsewhere it uses
   the existing download box. No data changes.
+- Follow-up: the button was only in the itinerary summary; added "📊 Download itinerary as Excel" under "Build my
+  itinerary" next to the PDF button too, and a message if pressed before an itinerary exists.
 
 ## 2026-11-30 — weekly refresh
 - **Exchange rates:** RBA 27 Nov: A$1 = ¥4.4380 (rba.gov.au), HK$5.2185 (ozfinancehub, RBA-sourced) → CNY unchanged at

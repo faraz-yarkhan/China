@@ -19,8 +19,8 @@ restaurants and hotels open and close. Every Monday morning (Sydney time) a sche
 1. **Exchange rates** (XE, Wise): update `DATA_INFO.audRates` and `DATA_INFO.ratesNote` in `data.js`
    (A$ per ¥1, per HK$1, per MOP 1; the pataca is pegged at MOP 1.03 = HK$1).
 2. **Entry rules for Australians** (smartraveller.gov.au China / Hong Kong / Macau pages, nia.gov.cn):
-   the 30-day visa-free arrangement currently runs to 31 Dec 2026 — check for an extension or change
-   and update the wording in `app.js` (search `31 December 2026`, `2026-12-31`, `visa-free`).
+   the 30-day visa-free arrangement runs to 31 Dec 2028 (extended on 1 Dec 2026) — check for a change
+   and update the wording in `app.js` (search `31 December 2028`, `2028-12-31`, `31 Dec 2028`, `visa-free`).
    Also check the 240-hour transit rule and Hong Kong / Macau stays.
    Also check the border forms (`BORDER_LINKS` in `data.js`, wording in `entryFormsHTML` / `leaveFormsHTML` /
    `homeArrivalHTML` in `app.js`): China online arrival card, Hong Kong/Macau (no card), Australia's Incoming

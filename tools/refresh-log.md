@@ -2,6 +2,16 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-07 — weekly refresh: visa-free extended to 2028
+- **Entry rules — changed:** China extended the 30-day unilateral visa-free policy for 49 countries, Australia included,
+  to 24:00 on 31 Dec 2028 (MFA announcement 1 Dec 2026; Chinese Embassy in Australia notice 2 Dec). Sources: SBS
+  Chinese, Travel Weekly, Time Out, news24/news.com.au (citing Smartraveller), newpoint.com.au. MFA/embassy pages not
+  opened directly (fetching is blocked here); reports are consistent. Updated app.js: Before-you-go text, the trip
+  warning (now only for trips ending after 31 Dec 2028), and the printed key-info line; REFRESH.md search terms.
+- **Exchange rates:** RBA 3 Dec: A$1 = ¥4.4099, HK$5.1864 → 1 CNY ≈ A$0.227 (was 0.225), HK$1 ≈ A$0.193 (was 0.192),
+  MOP 1 ≈ A$0.187 (peg). Sources: rba.gov.au exchange-rate RSS, exchangerate.dev (RBA table).
+- Not re-checked this run: climate, hotels, halal lists, routes (checked 23–30 Nov), Furong last trains (unconfirmed).
+
 ## 2026-12-06 — Chinese cards to show drivers & staff
 - New "🀄 Chinese cards (PDF)" button (form and itinerary summary): half-A4 cards, two per page with a cut line —
   halal card, greetings, halal & help questions, then per city: hotel (with the Chinese address the traveller pastes

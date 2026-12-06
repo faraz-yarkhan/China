@@ -1301,7 +1301,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 
   <section class="out" id="out" aria-live="polite"></section>
 </main>
-<footer class="refresh" id="refreshFooter">Data last refreshed: 30 Nov 2026 (exchange rates, entry rules for Australians, Sydney flights, prices, opening days, hotels and halal food listings). Checked weekly.</footer>
+<footer class="refresh" id="refreshFooter">Data last refreshed: 7 Dec 2026 (exchange rates, entry rules for Australians, Sydney flights, prices, opening days, hotels and halal food listings). Checked weekly.</footer>
 
 <script>
   window.onerror = function (msg) {
@@ -1325,10 +1325,10 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 
 /* ---------- DATA REFRESH — updated by the weekly refresh (see tools/REFRESH.md) ---------- */
 const DATA_INFO = {
-  refreshed: "2026-11-30", // date the data below was last checked (YYYY-MM-DD)
+  refreshed: "2026-12-07", // date the data below was last checked (YYYY-MM-DD)
   // Mid-market rates to Australian dollars: A$ per 1 unit of local currency
-  audRates: { "¥": 0.225, "HK$": 0.192, "MOP": 0.186 },
-  ratesNote: "1 CNY ≈ A$0.225 · HK$1 ≈ A$0.192 · MOP 1 ≈ A$0.186 (mid-market)",
+  audRates: { "¥": 0.227, "HK$": 0.193, "MOP": 0.187 },
+  ratesNote: "1 CNY ≈ A$0.227 · HK$1 ≈ A$0.193 · MOP 1 ≈ A$0.187 (mid-market)",
   covers: "exchange rates, entry rules for Australians, Sydney flights, prices, opening days, hotels and halal food listings",
 };
 
@@ -4645,7 +4645,7 @@ Request: ${txt.trim()}`;
       const longest = Math.max(0, ...mainlandStretches());
       if (longest > 30) notes.push(["warn", "Visa", `Your longest unbroken mainland stretch is <b>${longest} nights</b>. Australians get up to 30 days visa-free per entry, so either break it with a Hong Kong/Macau visit or apply for a tourist (L) visa.`]);
       else notes.push(["good", "Visa", `No visa needed: Australian passports get up to 30 days visa-free per mainland entry (tourism, business, family visits, transit). Your longest mainland stretch is ${longest} nights${hasHK || hasMO ? ", and each re-entry from Hong Kong/Macau starts a fresh 30 days" : ""}.`]);
-      if (endD && endD > new Date("2026-12-31T23:59:59")) notes.push(["warn", "Visa", "The visa-free arrangement for Australians currently runs to <b>31 December 2026</b> and your trip goes past that date. Check Smartraveller for an extension before booking."]);
+      if (endD && endD > new Date("2028-12-31T23:59:59")) notes.push(["warn", "Visa", "The visa-free arrangement for Australians currently runs to <b>31 December 2028</b> and your trip goes past that date. Check Smartraveller for an extension before booking."]);
     }
     if (isAU() && hasHK) notes.push(["info", "Visa", "Hong Kong: Australians can stay up to 90 days without a visa."]);
     if (fromSyd()) {
@@ -4851,7 +4851,7 @@ Request: ${txt.trim()}`;
       <h3>Visas & entry forms</h3>
       ${hasMainland && isAU() ? `<h4>Mainland China — Australian passport</h4>
       <ul>
-        <li><b>No visa needed for up to 30 days per entry</b> for tourism, business, visiting family or friends, and transit. The arrangement currently runs until <b>31 December 2026</b> — check Smartraveller if you travel later.</li>
+        <li><b>No visa needed for up to 30 days per entry</b> for tourism, business, visiting family or friends, and transit. The arrangement was extended on 1 December 2026 and now runs until <b>31 December 2028</b> — check Smartraveller if you travel later.</li>
         <li>Each entry is counted separately, so leaving for Hong Kong or Macau and coming back starts a new 30 days.</li>
         <li>Work, study and journalism still need a visa. Border officers make the final call, so carry your return ticket and hotel bookings.</li>
         <li>Staying longer than 30 days in one go? Apply for a tourist (L) visa through the Chinese Visa Application Service Centre in Sydney (or Melbourne, Brisbane, Perth): fill in the online form at visaforchina.cn, then attend in person.</li>
@@ -5553,7 +5553,7 @@ Request: ${txt.trim()}`;
           <p><b>Getting around:</b> ${esc(firstSentence(ct.getAround))}</p>
           ${(() => { const sg = citySegments(plan).filter((x) => x.cid === id).map(segWeather).filter(Boolean)[0]; return sg ? `<p><b>Weather on your dates:</b> about ${deg(sg.hi)} by day, ${deg(sg.lo)} at night, ${rainWords(sg.rain)}. <b>Pack:</b> ${esc(sg.pack.slice(0, 4).join(", "))}.</p>` : ""; })()}</section>`; }).join("")}
         <section><h2>Visa & entry</h2>
-          ${isAU() ? `<p>Australian passport: visa-free up to 30 days per mainland entry (to 31 Dec 2026); Hong Kong 90 days; Macau visa-free. Passport valid 6+ months. Fill in the arrival card on landing; carry your passport at all times.</p>`
+          ${isAU() ? `<p>Australian passport: visa-free up to 30 days per mainland entry (to 31 Dec 2028); Hong Kong 90 days; Macau visa-free. Passport valid 6+ months. Fill in the arrival card on landing; carry your passport at all times.</p>`
             : `<p>Check visa-free entry or the 240-hour transit for your passport, otherwise apply for an L visa (COVA form at visaforchina.cn). Double/multiple entry if you visit Hong Kong/Macau mid-trip. Arrival card on landing; carry your passport.</p>`}</section>
         ${fromSyd() ? `<section><h2>Flights</h2><p><b>Out:</b> Sydney → ${esc(CITIES[c.arrId].name)}: ${esc(SYD_FLIGHTS[c.arrId] ? SYD_FLIGHTS[c.arrId].text : "")}</p><p><b>Home:</b> ${esc(CITIES[c.depId].name)} → Sydney: ${esc(SYD_FLIGHTS[c.depId] ? SYD_FLIGHTS[c.depId].text : "")}</p></section>` : ""}
         <section><h2>Emergencies</h2><p>Mainland: police 110, ambulance 120, fire 119. Hong Kong & Macau: 999.${isAU() ? " Australian Consular Emergency Centre (24 h): +61 2 6261 3305." : ""}</p></section>

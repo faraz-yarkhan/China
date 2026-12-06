@@ -8,10 +8,10 @@
 
 /* ---------- DATA REFRESH — updated by the weekly refresh (see tools/REFRESH.md) ---------- */
 const DATA_INFO = {
-  refreshed: "2026-11-30", // date the data below was last checked (YYYY-MM-DD)
+  refreshed: "2026-12-07", // date the data below was last checked (YYYY-MM-DD)
   // Mid-market rates to Australian dollars: A$ per 1 unit of local currency
-  audRates: { "¥": 0.225, "HK$": 0.192, "MOP": 0.186 },
-  ratesNote: "1 CNY ≈ A$0.225 · HK$1 ≈ A$0.192 · MOP 1 ≈ A$0.186 (mid-market)",
+  audRates: { "¥": 0.227, "HK$": 0.193, "MOP": 0.187 },
+  ratesNote: "1 CNY ≈ A$0.227 · HK$1 ≈ A$0.193 · MOP 1 ≈ A$0.187 (mid-market)",
   covers: "exchange rates, entry rules for Australians, Sydney flights, prices, opening days, hotels and halal food listings",
 };
 

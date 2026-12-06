@@ -921,6 +921,26 @@ const ROUTES = {
 
 /* Flights between Sydney (SYD) and each destination. Nonstop routes checked October 2026;
    airlines and schedules change each season, so confirm on the airline's site before booking. */
+/* Main stations and airports in Chinese, for the printable "show the driver" cards.
+   Official station/airport names; Hong Kong and Macau in traditional characters. */
+const CN_STOPS = {
+  bj: [["Beijing South Railway Station", "北京南站"], ["Beijing West Railway Station", "北京西站"], ["Beijing Capital International Airport", "北京首都国际机场"], ["Beijing Daxing International Airport", "北京大兴国际机场"]],
+  sh: [["Shanghai Hongqiao Railway Station", "上海虹桥站"], ["Shanghai Railway Station", "上海站"], ["Shanghai Pudong International Airport", "上海浦东国际机场"], ["Shanghai Hongqiao International Airport", "上海虹桥国际机场"]],
+  xa: [["Xi'an North Railway Station", "西安北站"], ["Xi'an Xianyang International Airport", "西安咸阳国际机场"]],
+  cd: [["Chengdu East Railway Station", "成都东站"], ["Chengdu Tianfu International Airport", "成都天府国际机场"], ["Chengdu Shuangliu International Airport", "成都双流国际机场"]],
+  cq: [["Chongqing North Railway Station", "重庆北站"], ["Chongqing West Railway Station", "重庆西站"], ["Chongqing Jiangbei International Airport", "重庆江北国际机场"]],
+  gl: [["Guilin North Railway Station", "桂林北站"], ["Guilin West Railway Station", "桂林西站"], ["Guilin Liangjiang International Airport", "桂林两江国际机场"]],
+  ys: [["Yangshuo Railway Station", "阳朔站"]],
+  zjj: [["Zhangjiajie West Railway Station", "张家界西站"], ["Zhangjiajie Hehua International Airport", "张家界荷花国际机场"]],
+  fr: [["Furongzhen Railway Station", "芙蓉镇站"]],
+  hz: [["Hangzhou East Railway Station", "杭州东站"], ["Hangzhou Xiaoshan International Airport", "杭州萧山国际机场"]],
+  su: [["Suzhou Railway Station", "苏州站"], ["Suzhou North Railway Station", "苏州北站"]],
+  gz: [["Guangzhou South Railway Station", "广州南站"], ["Guangzhou Baiyun International Airport", "广州白云国际机场"]],
+  sz: [["Shenzhen North Railway Station", "深圳北站"], ["Futian Railway Station", "福田站"], ["Shenzhen Bao'an International Airport", "深圳宝安国际机场"]],
+  hk: [["Hong Kong West Kowloon Station", "香港西九龍站"], ["Hong Kong International Airport", "香港國際機場"]],
+  mo: [["Macau Outer Harbour Ferry Terminal", "外港客運碼頭"], ["Taipa Ferry Terminal", "氹仔客運碼頭"], ["Macau International Airport", "澳門國際機場"]],
+};
+
 /* Official border forms and pages (checked 13 Nov 2026 — see tools/refresh-log.md) */
 const BORDER_LINKS = {
   cnArrival: { url: "https://s.nia.gov.cn/ArrivalCardFillingPC/", label: "China arrival card (National Immigration Administration, free)" },

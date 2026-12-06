@@ -603,6 +603,8 @@
       </select>
       ${open ? `<div class="hotelfind"><input type="text" id="hotelq-${i}" placeholder="Hotel name, address or map link" aria-label="Find your hotel in ${esc(c.name)}"><button type="button" class="btn small" data-act="hotelfind" data-i="${i}">Find</button></div><div class="hotelres" id="hotelres-${i}" aria-live="polite"></div>` : ""}
       ${h ? `<p class="hint hotelset">📍 Planning from <b>${esc(h.name)}</b>${h.src === "near" ? ` (placed near ${esc(h.near)} — approximate; paste its coordinates for exact times)` : ""}${mt ? " · nearest metro " + esc(mt) : " · no metro close by, so DiDi/taxi times are used"} · ${km(h.ll, c.stay.ll).toFixed(1)} km from ${esc(c.stay.area)} · <a href="https://maps.apple.com/?ll=${h.ll[0]},${h.ll[1]}&q=${encodeURIComponent(h.name)}" target="_blank" rel="noopener">check the pin ↗</a></p>` : ""}
+      <label class="hint lbl" for="hotelzh-${i}">🀄 Hotel name & address in Chinese (optional — paste it from your booking; it's printed on your Chinese cards):</label>
+      <input type="text" id="hotelzh-${i}" data-act="hotelzh" data-city="${c.id}" value="${esc(state.hotelZh && state.hotelZh[c.id] ? state.hotelZh[c.id] : "")}" placeholder="e.g. 酒店名称 + 地址" lang="zh">
     </div>`;
   }
   // Coordinates from pasted text: "39.91, 116.41", Google "@39.91,116.41,15z", Apple "ll=39.91,116.41", Amap "116.41,39.91"
@@ -811,6 +813,7 @@
     });
     $("#planner").addEventListener("change", (e) => {
       const t = e.target;
+      if (t.dataset.act === "hotelzh") return; // saved as it is typed
       if (t.dataset.act === "place" && t.value) { state.stops[+t.dataset.i].places.push(t.value); persist(); renderStops(); return; }
       if (t.dataset.act === "hotelsel") {
         const i = +t.dataset.i, c = CITIES[state.stops[i].city];
@@ -838,6 +841,14 @@
       readForm(); persist(); renderTally();
     });
     $("#days").addEventListener("input", () => { readForm(); renderTally(); });
+    document.addEventListener("input", (e) => {
+      const t = e.target;
+      if (!t || !t.getAttribute || t.getAttribute("data-act") !== "hotelzh") return;
+      state.hotelZh = state.hotelZh || {};
+      const v = t.value.trim();
+      if (v) state.hotelZh[t.getAttribute("data-city")] = v.slice(0, 300); else delete state.hotelZh[t.getAttribute("data-city")];
+      persist();
+    });
     $("#reqIn").addEventListener("input", () => { state.requests = $("#reqIn").value; persist(); clearTimeout(reqTimer); reqTimer = setTimeout(renderReqPreview, 350); });
     $("#planner").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -2356,7 +2367,7 @@ Request: ${txt.trim()}`;
         <div class="fact"><b>${state.pace === "relaxed" ? "Relaxed" : "Balanced"}</b><span>Pace</span></div>
       </div>
       <div class="notes">${notes.map(([k, t, h]) => `<div class="note ${k}"><b class="tag">${t}</b><span>${h}</span></div>`).join("")}</div>
-      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
+      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards (PDF)</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
     </div>`;
 
     const tabs = `<div class="tabs" role="tablist">
@@ -3602,20 +3613,132 @@ ${pv}
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const name = `China trip itinerary (${state.days} days).xlsx`;
-      if (window.NO_PRINT) {
-        const dl = await claudeDownloads();
-        if (!dl) { toast("Saving files isn't available in this view. Open the planner on the web or the downloaded HTML file to get the Excel file."); return; }
-        try { await dl.save({ filename: name, data: blob }); toast("Excel file saved."); }
-        catch (err) {
-          const code = err && err.code;
-          if (code === "declined") toast("Download cancelled.");
-          else if (code === "rate_limited") toast("A save is already waiting for you — answer that first, then try again.");
-          else toast("Saving files isn't available in this view. Open the planner on the web to get the Excel file.");
-        }
-      } else deliverFile(blob, name, "Excel file", "Opens in Excel, Numbers or Google Sheets. Each day prints on its own A4 page.");
+      await offerFile(blob, name, "Excel file", "Opens in Excel, Numbers or Google Sheets. Each day prints on its own A4 page.");
     } catch (e) {
       toast("Couldn't make the Excel file — check your internet connection and try again.");
     } finally { xlsxBusy = false; }
+  }
+
+  /* ---------- Chinese "show this" cards: half-A4 cards with big Chinese text, saved as a PDF ----------
+     Hotel (with the Chinese address the traveller pasted), places on the plan, stations and airports, halal food,
+     key phrases and emergencies. Only Chinese that is already in the data is used — nothing is machine-translated. */
+  let cardsBusy = false;
+  const CJK = /[㐀-鿿豈-﫿]/;
+  // The Chinese part of a name like "Donglaishun (东来顺) Wangfujing" → "东来顺"
+  function zhOf(name) {
+    const m = String(name).match(/[㐀-鿿豈-﫿][㐀-鿿豈-﫿·・（）\s]*/);
+    return m ? m[0].trim() : "";
+  }
+  const enOf = (name) => String(name).replace(/[（(][^）)]*[㐀-鿿][^）)]*[）)]/g, "").replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim();
+  function cnCard(tag, city, lead, rows, foot) {
+    return `<div class="cncard"><div class="cn-top"><b>${esc(tag)}</b><span>${city ? esc(city.zh + " · " + city.name) : ""}</span></div>
+      <div class="cn-body">${lead ? `<div><div class="cn-lead" data-fit="lead">${esc(lead[0])}</div><div class="cn-en">${esc(lead[1])}</div></div>` : ""}
+      ${rows.map((r) => r.blank ? `<div class="cn-blank">${esc(r.blank)}</div>` : `<div class="cn-row">${CJK.test(r[0]) ? `<div class="cn-zh" data-fit="zh">${esc(r[0])}</div>` : `<div class="cn-zh" style="font-size:24px">${esc(r[0])}</div>`}${r[1] ? `<div class="cn-en">${esc(r[1])}</div>` : ""}</div>`).join("")}</div>
+      <div class="cn-foot"><span>${esc(foot || "Show this card to your driver or the staff")}</span><span>China & Hong Kong Trip Planner</span></div></div>`;
+  }
+  function cnCardsHTML(plan, c) {
+    const cards = [];
+    const TAKE = ["请带我去这个地址", "Please take me to this address"];
+    const chunk = (arr, n) => { const out = []; for (let k = 0; k < arr.length; k += n) out.push(arr.slice(k, k + n)); return out; };
+    // 1. Halal card
+    cards.push(cnCard("Halal food", null, ["我是穆斯林，只吃清真食品", "I am Muslim and only eat halal food"],
+      [[HALAL_CARD.replace("我是穆斯林，只吃清真食品。", ""), "Please don't use pork, lard, pork-bone broth, alcohol or cooking wine. If this dish is not halal, please tell me. Thank you!"]], "Show this when you order"));
+    // 2. Greetings & key phrases (from the phrase list)
+    const pick = (en) => { for (let k = 0; k < PHRASES.length; k++) { const r = PHRASES[k][1].filter((x) => x[0] === en)[0]; if (r) return r; } return null; };
+    const rowsFor = (list) => list.map(pick).filter(Boolean).map((x) => [x[1], `${x[0]} · ${x[2]}`]);
+    cards.push(cnCard("Greetings", null, null, rowsFor(["Hello", "Thank you", "Peace be upon you (Hui Muslims greet with this)", "I don't understand", "Do you speak English?"]), "Point at the line you mean"));
+    cards.push(cnCard("Halal & help", null, null, rowsFor(["Is this halal?", "Is there a halal restaurant nearby?", "Where is the mosque?", "Where is the toilet?", "Can I pay with Alipay / WeChat?"]), "Point at the line you mean"));
+    // 3. Each city: hotel, places on the plan, stations & airports, halal food & mosques
+    c.ids.filter((v, k, a) => a.indexOf(v) === k).forEach((id) => {
+      const ct = CITIES[id];
+      const h = userHotel(ct);
+      const zhAddr = state.hotelZh && state.hotelZh[id] ? String(state.hotelZh[id]).trim() : "";
+      const hotelName = h ? h.name : ct.stay.area;
+      const hotelZh = zhOf(hotelName);
+      const ll = h && h.ll ? h.ll : ct.stay.ll;
+      const hotel = (ct.hotels || []).filter((x) => x.n === hotelName)[0];
+      const detail = [enOf(hotelName), hotel && hotel.area && hotel.area !== hotelName ? hotel.area : "", ct.stay.m ? "Near " + ct.stay.m : "", ll ? `GPS ${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}` : ""].filter(Boolean).join(" · ");
+      const hRows = zhAddr || hotelZh ? [[zhAddr || hotelZh, detail]] : [[enOf(hotelName), detail.replace(enOf(hotelName) + " · ", "")]];
+      if (!zhAddr) hRows.push({ blank: "Hotel address in Chinese: paste it into the planner (step 2, “Your hotel”, copied from your booking confirmation) to print it here — or write it in." });
+      cards.push(cnCard(h ? "My hotel" : "Hotel area", ct, TAKE, hRows, "Show this to your taxi or DiDi driver"));
+      // Places on the plan in this city (sights with Chinese names), in plan order
+      const seen = {}, places = [];
+      plan.days.forEach((d, i) => { if (d.city.id !== id) return; timelineFor(d, i).forEach((x) => {
+        if (!x.pid || seen[x.pid]) return;
+        const p = (ct.places || []).filter((q) => q.id === x.pid)[0];
+        if (p && p.zh && CJK.test(p.zh)) { seen[x.pid] = 1; places.push([p.zh, p.n + (p.m ? " · " + p.m : "")]); }
+      }); });
+      chunk(places, 5).forEach((g, k, all) => cards.push(cnCard("Places" + (all.length > 1 ? ` (${k + 1}/${all.length})` : ""), ct, TAKE, g, "Point at where you want to go")));
+      const stops = (CN_STOPS[id] || []).map((x) => [x[1], x[0]]);
+      if (stops.length) cards.push(cnCard("Stations & airports", ct, TAKE, stops, "Point at where you want to go"));
+      const food = (ct.halal || []).map((x) => [zhOf(x.n), enOf(x.n)]).concat((ct.mosques || []).map((x) => [zhOf(x.n), enOf(x.n)])).filter((x) => x[0]);
+      if (food.length) chunk(food, 5).forEach((g) => cards.push(cnCard("Halal food & mosques", ct, TAKE, g, "Point at where you want to go")));
+    });
+    // 4. Emergencies
+    const emg = rowsFor(["Help!", "Call the police", "I need a doctor / hospital", "I'm lost", "My passport is lost"]);
+    emg.push([c.hasHK || c.hasMO ? "报警 110 · 急救 120 · 香港/澳门 999" : "报警 110 · 急救 120 · 火警 119", "Police 110 · Ambulance 120 · Fire 119 (mainland). Hong Kong & Macau: 999"]);
+    cards.push(cnCard("Emergency", null, null, emg, isAU() ? "Australian Consular Emergency Centre (24 h): +61 2 6261 3305" : "Show this if you need help"));
+    return cards.join("");
+  }
+  // Shrink the Chinese text on each card until it fits
+  function fitCnCards(holder) {
+    Array.prototype.forEach.call(holder.querySelectorAll(".cncard"), (card) => {
+      const body = card.querySelector(".cn-body");
+      const zh = card.querySelectorAll("[data-fit=zh]"), lead = card.querySelector("[data-fit=lead]");
+      let size = zh.length <= 1 ? 56 : zh.length <= 3 ? 40 : 32;
+      const set = () => { Array.prototype.forEach.call(zh, (n) => { n.style.fontSize = size + "px"; }); if (lead) lead.style.fontSize = Math.min(34, size * 0.75) + "px"; };
+      set();
+      while (body.scrollHeight > body.clientHeight + 1 && size > 16) { size -= 2; set(); }
+    });
+  }
+  // Hand a file to the viewer: the claude.ai downloads capability inside the preview, else the download box
+  async function offerFile(blob, name, label, hint) {
+    if (window.NO_PRINT) {
+      const dl = await claudeDownloads();
+      if (!dl) { toast(`Saving files isn't available in this view. Open the planner on the web or the downloaded HTML file to get the ${label.toLowerCase()}.`); return; }
+      try { await dl.save({ filename: name, data: blob }); toast(`${label} saved.`); }
+      catch (err) {
+        const code = err && err.code;
+        if (code === "declined") toast("Download cancelled.");
+        else if (code === "rate_limited") toast("A save is already waiting for you — answer that first, then try again.");
+        else toast(`Saving files isn't available in this view. Open the planner on the web to get the ${label.toLowerCase()}.`);
+      }
+    } else deliverFile(blob, name, label, hint);
+  }
+  async function makeCnCards() {
+    if (cardsBusy) return;
+    if (!lastPlan || !lastPrintArgs) { toast("Build your itinerary first, then make your Chinese cards."); return; }
+    cardsBusy = true;
+    let holder = null;
+    try {
+      toast("Making your Chinese cards… (needs internet the first time)");
+      for (const src of PDF_LIBS) await loadScript(src);
+      if (!window.html2canvas || !window.jspdf) throw new Error("libs");
+      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* fonts optional */ } }
+      holder = document.createElement("div");
+      holder.id = "cnCardsView";
+      holder.innerHTML = cnCardsHTML(lastPlan, lastPrintArgs);
+      document.body.appendChild(holder);
+      fitCnCards(holder);
+      const cards = holder.querySelectorAll(".cncard");
+      const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+      const W = 190, H = W * 530 / 760, X = 10, Y = [8, 8 + H + 13];
+      for (let k = 0; k < cards.length; k++) {
+        toast(`Making your Chinese cards… ${Math.round((k / cards.length) * 100)}%`);
+        const cv = await window.html2canvas(cards[k], { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+        const slot = k % 2;
+        if (k > 0 && slot === 0) pdf.addPage();
+        pdf.addImage(cv.toDataURL("image/jpeg", 0.9), "JPEG", X, Y[slot], W, H);
+        if (slot === 0 && k < cards.length - 1) { pdf.setLineDashPattern([2, 2], 0); pdf.setDrawColor(170); pdf.line(5, Y[1] - 6.5, 205, Y[1] - 6.5); pdf.setFontSize(7); pdf.setTextColor(150); pdf.text("cut here", 105, Y[1] - 7.5, { align: "center" }); pdf.setLineDashPattern([], 0); }
+      }
+      const blob = pdf.output("blob");
+      await offerFile(blob, `China trip Chinese cards (${cards.length} cards).pdf`, "Chinese cards", "Print on A4 and cut along the dashed line, or keep the PDF on your phone and show the card.");
+    } catch (e) {
+      toast("Couldn't make the cards — check your internet connection and try again.");
+    } finally {
+      if (holder && holder.parentNode) holder.parentNode.removeChild(holder);
+      cardsBusy = false;
+    }
   }
 
   /* ---------- PDF: the compact print layout, rendered page by page (html2canvas + jsPDF from cdnjs) ---------- */
@@ -3875,6 +3998,7 @@ ${pv}
     if (e.target.closest("[data-save]")) saveOffline();
     if (e.target.closest("[data-pdf]")) makePDF();
     if (e.target.closest("[data-xlsx]")) makeExcel();
+    if (e.target.closest("[data-cncards]")) makeCnCards();
     if (e.target.closest("[data-closehelp]")) { const h = $("#printHelp"); if (h) h.hidden = true; }
     if (e.target.closest("[data-pvscreen]")) { const h = $("#printHelp"); if (h) h.hidden = true; showPrintLayout(true); }
     if (e.target.closest("[data-pvexit]")) showPrintLayout(false);

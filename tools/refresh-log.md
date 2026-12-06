@@ -2,6 +2,15 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-06 — Chinese cards to show drivers & staff
+- New "🀄 Chinese cards (PDF)" button (form and itinerary summary): half-A4 cards, two per page with a cut line —
+  halal card, greetings, halal & help questions, then per city: hotel (with the Chinese address the traveller pastes
+  into the new field under "Your hotel"), places on the plan (`zh` names), stations & airports, halal food & mosques,
+  and an emergency card. Uses only Chinese already in the data or the phrase list — nothing machine-translated.
+- Added `CN_STOPS` in data.js: official Chinese names of each city's main stations and airports (HK/Macau in
+  traditional characters). Check these if stations change (e.g. a new main station).
+- On claude.ai the PDF is saved through the `downloads` capability; Excel and cards share one save helper.
+
 ## 2026-12-05 — Download Excel
 - New "📊 Download Excel" button next to Download PDF: an .xlsx built in the browser with ExcelJS 4.4.0 (cdnjs), same
   content and colours as the print layout — Overview, Itinerary (one printed page per day, real dates/times, map

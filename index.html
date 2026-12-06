@@ -1083,6 +1083,19 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .glance .kind-chip { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold); }
 .day { scroll-margin-top: 64px; }
 .refresh { max-width: 1320px; margin: 28px auto 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+/* Printable Chinese "show this" cards (rendered off-screen, then saved as a PDF) */
+#cnCardsView { position: absolute; left: -10000px; top: 0; width: 760px; }
+.cncard { width: 760px; height: 530px; box-sizing: border-box; background: #fff; color: #17202B; border: 6px solid #B3302A; border-radius: 18px; padding: 22px 30px 16px; display: flex; flex-direction: column; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }
+.cncard .cn-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; color: #586373; border-bottom: 2px solid #F7E4E1; padding-bottom: 6px; }
+.cncard .cn-top b { color: #B3302A; font-size: 17px; letter-spacing: .04em; text-transform: uppercase; }
+.cncard .cn-body { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding-top: 6px; }
+.cncard .cn-lead { font-family: "Noto Serif SC", "Songti SC", serif; font-weight: 700; color: #B3302A; }
+.cncard .cn-zh { font-family: "Noto Serif SC", "Songti SC", "PingFang SC", serif; font-weight: 700; line-height: 1.25; }
+.cncard .cn-en { font-size: 15px; color: #586373; line-height: 1.3; }
+.cncard .cn-row { border-top: 1px dotted #D9DDE1; padding-top: 6px; }
+.cncard .cn-row:first-child { border-top: 0; }
+.cncard .cn-blank { border: 2px dashed #B4BEC8; border-radius: 10px; min-height: 120px; padding: 10px 14px; color: #98A6B3; font-size: 14px; }
+.cncard .cn-foot { font-size: 12px; color: #98A6B3; display: flex; justify-content: space-between; padding-top: 6px; }
 /* Travel-guide extras (shown only when guide-data.js is present) */
 .g-box { border: 1px solid var(--line); border-left: 4px solid var(--seal, #B23A2E); border-radius: 8px; padding: 10px 14px; background: #fffaf3; }
 .g-box summary { font-weight: 700; cursor: pointer; }
@@ -1282,6 +1295,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info</button>
     <button type="button" class="btn print-btn" data-pdf>📄 Download itinerary as PDF</button>
     <button type="button" class="btn print-btn" data-xlsx>📊 Download itinerary as Excel</button>
+    <button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards to show drivers & staff (PDF)</button>
     <button type="button" class="btn" data-save>⬇ Save offline copy (iPhone &amp; Android)</button>
   </form>
 

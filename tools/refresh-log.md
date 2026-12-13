@@ -2,6 +2,14 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-14 — weekly refresh, no data changes
+- Rates unchanged: RBA 10 Dec A$1 = ¥4.3971 → CNY A$0.227 (XE 11 Dec 4.3619 would give 0.229 — one-day move, not
+  applied). No official RBA HKD figure found this week (other sources 5.09–5.15, timestamps unreliable): HK$ 0.193 and
+  MOP 0.187 kept.
+- Entry rules: visa-free to 31 Dec 2028 still current (SettleAU checked 12 Dec, Time Out); no further change.
+- Shenzhen Airlines SYD–SZX due to start 14 Dec, no delay reported (checked 7 Dec).
+- Not re-checked: climate, hotels, halal lists, routes. Next run should start with hotels and halal lists.
+
 ## 2026-12-07 — weekly refresh: visa-free extended to 2028
 - **Entry rules — changed:** China extended the 30-day unilateral visa-free policy for 49 countries, Australia included,
   to 24:00 on 31 Dec 2028 (MFA announcement 1 Dec 2026; Chinese Embassy in Australia notice 2 Dec). Sources: SBS

@@ -1113,7 +1113,7 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .print-btn { border-color: var(--ink); font-weight: 600; }
 #printView { display: none; }
 .printhelp { position: fixed; inset: 0; top: 0; left: 0; right: 0; bottom: 0; z-index: 50; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 16px; }
-.printhelp-card { background: var(--card); color: var(--ink); border-radius: 12px; padding: 18px; max-width: 520px; width: 100%; display: grid; gap: 12px; font-size: 15px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.printhelp-card { background: var(--card); color: var(--ink); border-radius: 12px; padding: 18px; max-width: 520px; width: 100%; display: grid; gap: 12px; font-size: 15px; box-shadow: 0 10px 40px rgba(0,0,0,.3); max-height: calc(100vh - 32px); overflow: auto; -webkit-overflow-scrolling: touch; }
 .printhelp-card ul { margin: 6px 0; padding-left: 20px; display: grid; gap: 4px; }
 .pvbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; background: var(--paper); padding: 8px 0; border-bottom: 1px solid var(--line); }
 body.pv-screen > *:not(#printView):not(#pvBar):not(.toast) { display: none !important; }
@@ -1287,7 +1287,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <div class="field">
       <label class="label" for="reqIn"><span class="step">6</span> Anything else? (optional)</label>
       <textarea id="reqIn" rows="3" placeholder="One request per line, e.g.&#10;Add a trip from Zhangjiajie to Furong Town on 28 Dec from 5pm till 10pm&#10;Dinner at Donglaishun on day 2 at 7pm"></textarea>
-      <p class="hint">Type anything you already know you want — trips out, a sight on a certain day, a meal, a free evening. Each line is worked out (transport, timings, halal food) and built into your itinerary. Day trips can also be added on each city card above.</p>
+      <p class="hint">Type anything you already know you want — trips out, a sight on a certain day, a meal, a free evening. Each line is worked out (transport, timings, halal food) and built into your itinerary. Day trips can also be added on each city card above. Have a whole plan already? Use <b>📂 Load a proposed plan</b> below — an edited copy of the Excel download, or a text file with lines like “Beijing 3 nights”, “Start 20 Dec 2026”, “Day 2: 9am Forbidden City”.</p>
       <div id="reqOut" aria-live="polite"></div>
     </div>
 
@@ -1297,6 +1297,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <button type="button" class="btn print-btn" data-xlsx>📊 Download itinerary as Excel</button>
     <button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards to show drivers & staff (PDF)</button>
     <button type="button" class="btn" data-save>⬇ Save offline copy (iPhone &amp; Android)</button>
+    <button type="button" class="btn" data-importplan>📂 Load a proposed plan (Excel or text file)</button>
+    <input type="file" id="planFile" accept=".xlsx,.csv,.tsv,.txt,.md,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   </form>
 
   <section class="out" id="out" aria-live="polite"></section>

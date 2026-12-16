@@ -2,6 +2,18 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-16 — load a proposed plan from a file
+- New "📂 Load a proposed plan (Excel or text file)" button (form and itinerary summary). Reads .xlsx (ExcelJS),
+  .csv/.tsv, .txt and .md:
+  - Excel export or any table with a Day column: cities per day set the route and nights; a date sets the start;
+    days with a full schedule (4+ timed rows) are set exactly as edits; other rows become requests with their times.
+    Days written for a different city than the new route are re-planned instead.
+  - Text: "Beijing 3 nights", "Start 20 Dec 2026", "Day 2: 9am Forbidden City; Jingshan Park" → route, date, requests.
+  - Arrival/departure lines and lines with no day are listed as "not used". A summary shows each request's outcome;
+    Undo restores the previous plan.
+- Name matcher: a place now also matches on the first two words of its name ("Yu Garden", "West Lake").
+- Pop-up dialogs scroll on small screens.
+
 ## 2026-12-14 — weekly refresh, no data changes
 - Rates unchanged: RBA 10 Dec A$1 = ¥4.3971 → CNY A$0.227 (XE 11 Dec 4.3619 would give 0.229 — one-day move, not
   applied). No official RBA HKD figure found this week (other sources 5.09–5.15, timestamps unreliable): HK$ 0.193 and

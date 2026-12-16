@@ -1113,7 +1113,7 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .print-btn { border-color: var(--ink); font-weight: 600; }
 #printView { display: none; }
 .printhelp { position: fixed; inset: 0; top: 0; left: 0; right: 0; bottom: 0; z-index: 50; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 16px; }
-.printhelp-card { background: var(--card); color: var(--ink); border-radius: 12px; padding: 18px; max-width: 520px; width: 100%; display: grid; gap: 12px; font-size: 15px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.printhelp-card { background: var(--card); color: var(--ink); border-radius: 12px; padding: 18px; max-width: 520px; width: 100%; display: grid; gap: 12px; font-size: 15px; box-shadow: 0 10px 40px rgba(0,0,0,.3); max-height: calc(100vh - 32px); overflow: auto; -webkit-overflow-scrolling: touch; }
 .printhelp-card ul { margin: 6px 0; padding-left: 20px; display: grid; gap: 4px; }
 .pvbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; background: var(--paper); padding: 8px 0; border-bottom: 1px solid var(--line); }
 body.pv-screen > *:not(#printView):not(#pvBar):not(.toast) { display: none !important; }
@@ -1287,7 +1287,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <div class="field">
       <label class="label" for="reqIn"><span class="step">6</span> Anything else? (optional)</label>
       <textarea id="reqIn" rows="3" placeholder="One request per line, e.g.&#10;Add a trip from Zhangjiajie to Furong Town on 28 Dec from 5pm till 10pm&#10;Dinner at Donglaishun on day 2 at 7pm"></textarea>
-      <p class="hint">Type anything you already know you want — trips out, a sight on a certain day, a meal, a free evening. Each line is worked out (transport, timings, halal food) and built into your itinerary. Day trips can also be added on each city card above.</p>
+      <p class="hint">Type anything you already know you want — trips out, a sight on a certain day, a meal, a free evening. Each line is worked out (transport, timings, halal food) and built into your itinerary. Day trips can also be added on each city card above. Have a whole plan already? Use <b>📂 Load a proposed plan</b> below — an edited copy of the Excel download, or a text file with lines like “Beijing 3 nights”, “Start 20 Dec 2026”, “Day 2: 9am Forbidden City”.</p>
       <div id="reqOut" aria-live="polite"></div>
     </div>
 
@@ -1297,6 +1297,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <button type="button" class="btn print-btn" data-xlsx>📊 Download itinerary as Excel</button>
     <button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards to show drivers & staff (PDF)</button>
     <button type="button" class="btn" data-save>⬇ Save offline copy (iPhone &amp; Android)</button>
+    <button type="button" class="btn" data-importplan>📂 Load a proposed plan (Excel or text file)</button>
+    <input type="file" id="planFile" accept=".xlsx,.csv,.tsv,.txt,.md,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   </form>
 
   <section class="out" id="out" aria-live="polite"></section>
@@ -3704,6 +3706,8 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
     if (zh && t.indexOf(zh) >= 0) return 100;
     const main = norm(String(name).split(/[:(—–]/)[0]);
     if (main.length > 5 && (" " + t + " ").indexOf(" " + main + " ") >= 0) return 50 + main.length;
+    const head2 = main.split(" ").slice(0, 2).join(" "); // "yu garden", "west lake": the name's first two words together
+    if (head2.length >= 6 && head2.indexOf(" ") > 0 && (" " + t + " ").indexOf(" " + head2 + " ") >= 0) return 40 + head2.length;
     const words = main.split(" ").filter((w) => w.length >= 3 && !/^\d+$/.test(w));
     let score = 0, distinct = 0, generic = 0;
     words.forEach((w) => {
@@ -4702,7 +4706,7 @@ Request: ${txt.trim()}`;
         <div class="fact"><b>${state.pace === "relaxed" ? "Relaxed" : "Balanced"}</b><span>Pace</span></div>
       </div>
       <div class="notes">${notes.map(([k, t, h]) => `<div class="note ${k}"><b class="tag">${t}</b><span>${h}</span></div>`).join("")}</div>
-      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards (PDF)</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
+      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards (PDF)</button><button type="button" class="btn" data-importplan>📂 Load a plan (Excel or text)</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
     </div>`;
 
     const tabs = `<div class="tabs" role="tablist">
@@ -6075,6 +6079,318 @@ ${pv}
       cardsBusy = false;
     }
   }
+
+  /* ---------- Load a proposed plan from a file ----------
+     An edited Excel export (or any table with Day / City / Time / Activity columns) sets the route, the start date
+     and each day's timeline exactly. A text, CSV or Markdown plan sets the route ("Beijing 3 nights"), the start date
+     and adds each activity as a request, which the planner works out (transport, timings, halal food). Undo restores
+     the plan as it was before. */
+  const XL_TYPE = { sight: "sight", meal: "meal", lunch: "meal", dinner: "meal", breakfast: "breakfast", prayer: "prayer", travel: "travel", train: "travel", flight: "flight",
+    "café": "cafe", cafe: "cafe", coffee: "cafe", shopping: "shop", shop: "shop", hotel: "hotel", rest: "rest", "free time": "free", free: "free", "own plan": "custom", custom: "custom" };
+  const CITY_ALIAS = { xa: ["xian", "xi an"], hk: ["hk", "hongkong"], mo: ["macao"], fr: ["furong", "furongzhen"], gz: ["canton"] };
+  let importUndo = null, importBusy = false;
+  // Arrival and departure are planned anyway; these lines would only crowd the day
+  const IMPLICIT = /^(arrive|arrival|arriving|land|landing|check[- ]?in|fly home|flight home|flying home|depart|departure|go home|head home|home|leave for home|travel home)\b/i;
+  const hasDayRef = (s) => /\bday\s*\d|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}\b|\b(today|tomorrow|first day|last day)\b/i.test(s);
+
+  // The city named earliest in a piece of text (English, alias or Chinese)
+  function cityIn(text) {
+    const s = String(text || ""), t = " " + norm(s) + " ";
+    let best = null;
+    Object.keys(CITIES).forEach((id) => {
+      const c = CITIES[id];
+      [c.name].concat(CITY_ALIAS[id] || []).forEach((n) => {
+        const k = " " + norm(n) + " ", at = t.indexOf(k);
+        if (at >= 0 && (!best || at < best.at || (at === best.at && k.length > best.len))) best = { id, at, len: k.length };
+      });
+      const z = c.zh ? s.indexOf(c.zh) : -1;
+      if (z >= 0 && (!best || z < best.at)) best = { id, at: z, len: c.zh.length };
+    });
+    return best ? best.id : null;
+  }
+  function cellText(v) {
+    if (v == null) return "";
+    if (v instanceof Date) return v.toISOString();
+    if (typeof v === "object") {
+      if (v.richText) return v.richText.map((x) => x.text).join("");
+      if (v.text != null) return String(v.text);
+      if (v.result != null) return cellText(v.result);
+      return "";
+    }
+    return String(v);
+  }
+  // A time from a cell: an Excel time (fraction of a day or a 1899 date), or text like 09:00 / 9am
+  function cellMinutes(v) {
+    if (v == null || v === "") return null;
+    if (v instanceof Date) return isNaN(v) ? null : v.getUTCHours() * 60 + v.getUTCMinutes();
+    if (typeof v === "number") return v >= 0 && v < 1.0001 ? Math.round(v * 1440) % 1440 : null;
+    if (typeof v === "object") return cellMinutes(v.result != null ? v.result : cellText(v));
+    const c = clockOf(String(v).trim().toLowerCase().replace(/\s+/g, " "));
+    return c ? settle(c).m : null;
+  }
+  const pad2 = (n) => (n < 10 ? "0" : "") + n;
+  const MON3 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  function toIso(v) {
+    if (v instanceof Date) return isNaN(v) ? "" : `${v.getUTCFullYear()}-${pad2(v.getUTCMonth() + 1)}-${pad2(v.getUTCDate())}`;
+    const s = cellText(v).trim();
+    let m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${pad2(+m[2])}-${pad2(+m[3])}`;
+    m = s.match(/\b(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})\b/); // day/month/year, as written in Australia
+    if (m) return `${m[3]}-${pad2(+m[2])}-${pad2(+m[1])}`;
+    const mon = (w) => MON3.indexOf(String(w).slice(0, 3).toLowerCase()) + 1;
+    m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})\b/i);
+    if (m && mon(m[2])) return `${m[3]}-${pad2(mon(m[2]))}-${pad2(+m[1])}`;
+    m = s.match(/\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i);
+    if (m && mon(m[1])) return `${m[3]}-${pad2(mon(m[1]))}-${pad2(+m[2])}`;
+    return "";
+  }
+  const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return toIso(d); };
+
+  // A table (rows of cells) with a Day column: returns its columns, its rows and the cities named in "Day 3 · Xi'an" bands
+  function readTable(rows) {
+    let h = -1, col = null;
+    for (let r = 0; r < Math.min(rows.length, 15) && h < 0; r++) {
+      const c = {};
+      (rows[r] || []).forEach((v, k) => {
+        const t = norm(cellText(v));
+        if (!t) return;
+        if (c.day == null && /^(day|day no|day number|days)$/.test(t)) c.day = k;
+        else if (c.date == null && /^date$/.test(t)) c.date = k;
+        else if (c.city == null && /^(city|location|town|where|destination|base)$/.test(t)) c.city = k;
+        else if (c.start == null && /^(start|time|from|start time|starts|begin)$/.test(t)) c.start = k;
+        else if (c.end == null && /^(end|to|until|finish|end time|ends)$/.test(t)) c.end = k;
+        else if (c.type == null && /^(type|kind|category)$/.test(t)) c.type = k;
+        else if (c.what == null && /^(what|activity|activities|plan|description|event|title|item|sight|things to do|do|details of plan)$/.test(t)) c.what = k;
+        else if (c.note == null && /^(details|notes?|comments?|remarks?)$/.test(t)) c.note = k;
+      });
+      if (c.day != null && (c.what != null || c.city != null)) { h = r; col = c; }
+    }
+    if (h < 0) return null;
+    const out = { col, rows: [], bands: {} };
+    for (let r = h + 1; r < rows.length; r++) {
+      const row = rows[r] || [];
+      const dv = row[col.day];
+      let dn = typeof dv === "number" ? dv : parseInt(cellText(dv).replace(/^\s*day\s*/i, ""), 10);
+      if (!(dn >= 1 && dn <= 60) || (typeof dv !== "number" && /[·—–:]/.test(cellText(dv)))) {
+        const band = cellText(row[0]).match(/^\s*day\s*(\d{1,2})\b/i); // "Day 3 · Sun 22 Dec · Xi'an 西安 — …"
+        if (band) out.bands[+band[1]] = cityIn(cellText(row[0]).replace(/^\s*day\s*\d+/i, "").split(/—/)[0]) || cityIn(cellText(row[0]));
+        continue;
+      }
+      dn = Math.round(dn);
+      const get = (k) => (k == null ? null : row[k]);
+      out.rows.push({ day: dn, date: get(col.date), city: col.city != null ? cityIn(cellText(get(col.city))) : null, start: cellMinutes(get(col.start)), end: cellMinutes(get(col.end)),
+        type: norm(cellText(get(col.type))), what: cellText(get(col.what)).replace(/\s+/g, " ").trim(), note: cellText(get(col.note)).replace(/\s+/g, " ").trim() });
+    }
+    return out;
+  }
+
+  // Cities per day → a route with nights (the last day is the day you fly home)
+  function routeFromDays(dayCity, total) {
+    if (!total) return [];
+    const seq = [];
+    let prev = null;
+    for (let d = 1; d <= total; d++) { const c = dayCity[d] || prev; if (!c) return []; seq.push(c); prev = c; }
+    const route = [];
+    seq.forEach((c) => { const last = route[route.length - 1]; if (last && last.city === c) last.nights++; else route.push({ city: c, nights: 1 }); });
+    const end = route[route.length - 1];
+    if (route.length > 1 || end.nights > 1) { if (end.nights > 1) end.nights--; else route.pop(); }
+    return route;
+  }
+
+  function proposalFromTables(tables) {
+    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, source: "table" };
+    const parsed = tables.map((t) => ({ name: t.name, T: readTable(t.rows) })).filter((x) => x.T);
+    if (!parsed.length) return null;
+    let maxDay = 0;
+    parsed.forEach((x) => {
+      Object.keys(x.T.bands).forEach((k) => { if (x.T.bands[k] && !P.dayCity[k]) P.dayCity[k] = x.T.bands[k]; maxDay = Math.max(maxDay, +k); });
+      x.T.rows.forEach((r) => {
+        maxDay = Math.max(maxDay, r.day);
+        if (r.city && !P.dayCity[r.day]) P.dayCity[r.day] = r.city;
+        if (!P.start && r.date) { const d = toIso(r.date); if (d) P.start = addDays(d, -(r.day - 1)); }
+      });
+    });
+    const score = (x) => x.T.col.what == null ? -1 : x.T.rows.filter((r) => r.what).length + x.T.rows.filter((r) => r.start != null).length;
+    const main = parsed.filter((x) => /itinerar|schedule|day by day/i.test(x.name) && score(x) > 0)[0] || parsed.slice().sort((a, b) => score(b) - score(a))[0];
+    if (main && score(main) > 0) {
+      const timed = {};
+      main.T.rows.forEach((r) => { if (r.what && r.start != null) timed[r.day] = (timed[r.day] || 0) + 1; });
+      main.T.rows.forEach((r) => {
+        if (!r.what) return;
+        if (r.start != null && timed[r.day] >= 4) { (P.days[r.day] = P.days[r.day] || []).push(r); P.dayFrom[r.day] = main.T.bands[r.day] || r.city || P.dayFrom[r.day]; return; }
+        if (IMPLICIT.test(r.what)) { P.ignored.push(`Day ${r.day}: ${r.what}`); return; }
+        P.lines.push(`${r.what} on day ${r.day}` + (r.start != null ? (r.end != null && r.end > r.start ? ` from ${hhmm(r.start)} to ${hhmm(r.end)}` : ` at ${hhmm(r.start)}`) : ""));
+      });
+    }
+    P.route = routeFromDays(P.dayCity, maxDay);
+    return P;
+  }
+
+  function proposalFromText(text) {
+    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, source: "text" };
+    let day = null, maxDay = 0;
+    const cityWords = (s, cid) => s.replace(new RegExp(CITIES[cid].name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), " ").replace(CITIES[cid].zh, " ");
+    String(text).split(/\r?\n/).forEach((raw) => {
+      let line = raw.replace(/^\s*(?:[-*•·>#]+|\d+[.)])\s*/, "").replace(/\*\*/g, "").trim();
+      if (line.length < 2) return;
+      // Start date: "Start 20 Dec 2026", "Arriving 2026-12-20"
+      if (/\b(start|starting|arriv\w*|begin\w*|trip dates?|dates?|from)\b/i.test(line) && !/^day\s*\d/i.test(line)) {
+        const d = toIso(line);
+        if (d) { P.start = P.start || d; return; }
+      }
+      // Route: "Beijing 3 nights", "Beijing – 3N", "3 nights in Beijing"
+      let rn = line.match(/^(.{2,30}?)\s*[:\-–—,(]?\s*(\d{1,2})\s*(?:nights?|n)\b\)?\.?$/i), nm = null, n = 0;
+      if (rn) { nm = rn[1]; n = +rn[2]; } else { rn = line.match(/^(\d{1,2})\s*nights?\s+(?:in\s+|at\s+)?(.{2,30}?)\.?$/i); if (rn) { nm = rn[2]; n = +rn[1]; } }
+      if (nm) { const cid = cityIn(nm); if (cid && norm(cityWords(nm, cid)).length < 4) { P.route.push({ city: cid, nights: Math.max(1, n) }); return; } }
+      // "Day 3 – Xi'an: Terracotta Army" starts a day; the rest of the line is an activity
+      const dh = line.match(/^day\s*(\d{1,2})\b\s*[:.\-–—)]?\s*(.*)$/i);
+      if (dh) {
+        day = +dh[1]; maxDay = Math.max(maxDay, day);
+        let rest = dh[2].trim();
+        const cid = cityIn(rest.split(/[:—–]/)[0]) || cityIn(rest);
+        if (cid) { P.dayCity[day] = cid; rest = cityWords(rest, cid); }
+        rest = rest.replace(/\b(mon|tues?|wed|wednes|thu|thurs|fri|sat|satur|sun)(day)?\b\.?/ig, " ").replace(/\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?(?:\s+\d{4})?\b/ig, " ").replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
+        rest = rest.replace(/^[\s:·\-–—,|()]+|[\s:·\-–—,|()]+$/g, "").replace(/\s{2,}/g, " ");
+        if (norm(rest).length < 3) return;
+        line = rest;
+      }
+      line.split(/\s*(?:;|\s·\s|\s\|\s)\s*/).forEach((part) => {
+        if (norm(part).length < 3) return;
+        if (IMPLICIT.test(part)) { P.ignored.push((day != null ? `Day ${day}: ` : "") + part); return; }
+        if (day == null && !hasDayRef(part)) { P.ignored.push(part); return; }
+        P.lines.push(day != null && !/\bday\s*\d/i.test(part) ? `${part} on day ${day}` : part);
+      });
+    });
+    if (!P.route.length) P.route = routeFromDays(P.dayCity, maxDay);
+    return P;
+  }
+  function csvRows(text) {
+    const rows = []; let row = [], cell = "", q = false;
+    const sep = (String(text).split(/\r?\n/)[0].match(/\t/g) || []).length > (String(text).split(/\r?\n/)[0].match(/,/g) || []).length ? "\t" : ",";
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === sep) { row.push(cell); cell = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  // A timeline entry from an imported row, linked to a known place where the name matches
+  function importItem(r, city, n) {
+    let k = XL_TYPE[r.type] || null;
+    const it = { id: "imp" + n, k: "custom", title: r.what, start: r.start, end: r.end != null && r.end >= r.start ? r.end : r.start + 60, note: r.note || "" };
+    const bp = (!k || k === "sight" || k === "custom") ? bestPlace(r.what, [city.id]) : null;
+    if (bp) { it.pid = bp.p.id; it.ll = bp.p.ll; k = k && k !== "custom" ? k : "sight"; }
+    else if (k === "meal" || (!k && /\b(lunch|dinner|meal|restaurant|hotpot)\b/i.test(r.what))) { k = "meal"; const bh = bestHalal(r.what, city); if (bh && bh.h.ll) it.ll = bh.h.ll; }
+    if (!k) k = /breakfast/i.test(r.what) ? "breakfast" : /\b(train|metro|taxi|didi|transfer|ferry|bus)\b/i.test(r.what) ? "travel" : /\b(flight|fly|airport)\b/i.test(r.what) ? "flight" : /\b(hotel|check.?in|check.?out)\b/i.test(r.what) ? "hotel" : /\b(pray|prayer|jumu|mosque)\b/i.test(r.what) ? "prayer" : "custom";
+    it.k = k;
+    return it;
+  }
+
+  function applyImport(P, fileName) {
+    readForm();
+    const snap = JSON.stringify(state);
+    const done = [];
+    const sameRoute = P.route.length === state.stops.length && P.route.every((r, k) => r.city === state.stops[k].city && r.nights === state.stops[k].nights);
+    if (P.route.length && !sameRoute) {
+      const old = state.stops;
+      state.stops = P.route.map((r) => Object.assign({ places: [] }, structuredCloneSafe(old.filter((x) => x.city === r.city)[0] || {}), { city: r.city, nights: Math.max(1, Math.min(30, r.nights)) }));
+      state.days = Math.max(2, Math.min(45, state.stops.reduce((a, s) => a + s.nights, 0) + 1));
+      state.arrive = ""; state.depart = ""; state.keepOrder = true;
+      state.edits = {};
+      done.push(`Route set to ${state.stops.map((s) => `${CITIES[s.city].name} (${s.nights} night${s.nights > 1 ? "s" : ""})`).join(" → ")} — ${state.days} days.`);
+    } else if (P.route.length) done.push("Route unchanged — the file has the same cities and nights.");
+    if (P.start && P.start !== state.start) { state.start = P.start; done.push(`Start date set to ${fmtDate(new Date(P.start + "T00:00:00"))} ${P.start.slice(0, 4)}.`); }
+    const have = reqLines();
+    const add = P.lines.filter((x, k, a) => a.indexOf(x) === k && have.indexOf(x) < 0);
+    if (add.length) state.requests = (String(state.requests || "").trim() ? String(state.requests).trim() + "\n" : "") + add.join("\n");
+    persist(); renderForm(); generate(false);
+    // Days given with times are set exactly as in the file
+    let placed = 0, nDays = 0;
+    const skipped = [];
+    const remade = [];
+    Object.keys(P.days).forEach((dn) => {
+      const i = +dn - 1, d = lastPlan.days[i];
+      if (!d) { skipped.push(+dn); return; }
+      const was = P.dayFrom || {}, prev = lastPlan.days[i - 1];
+      if ((was[dn] && was[dn] !== d.cityId) || (prev && was[+dn - 1] && was[+dn - 1] !== prev.cityId)) { remade.push(+dn); return; }
+      const items = P.days[dn].map((r, n) => importItem(r, d.city, n)).sort((a, b) => a.start - b.start || a.end - b.end);
+      state.edits = state.edits || {};
+      state.edits[dayKey(d, i)] = items;
+      placed += items.length; nDays++;
+    });
+    if (nDays) { persist(); generate(false); done.push(`${placed} timed activities set exactly on ${nDays} day${nDays > 1 ? "s" : ""} (shown as “edited”; use “Reset day” on a day to go back to the suggested plan).`); }
+    if (remade.length) done.push(`Day${remade.length > 1 ? "s" : ""} ${remade.join(", ")}: the file's timeline there was written for a different city, so the planner made a fresh plan for ${remade.length > 1 ? "those days" : "that day"}.`);
+    if (skipped.length) done.push(`⚠️ Day${skipped.length > 1 ? "s" : ""} ${skipped.join(", ")} in the file ${skipped.length > 1 ? "are" : "is"} past the end of the trip, so ${skipped.length > 1 ? "they were" : "it was"} left out.`);
+    const rep = (lastPlan.report || []).filter((x) => x.kind === "req" && add.indexOf(x.label) >= 0);
+    importUndo = snap;
+    showImportResult(fileName, done, rep, add.length, P.ignored || []);
+  }
+  function showImportResult(fileName, done, rep, nAdded, ignored) {
+    let el = $("#importBox");
+    if (!el) { el = document.createElement("div"); el.id = "importBox"; el.className = "printhelp"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Plan loaded"); document.body.appendChild(el); }
+    const ok = rep.filter((x) => x.ok).length;
+    el.innerHTML = `<div class="printhelp-card"><div><b>Loaded ${esc(fileName)}</b>
+      ${done.length ? `<ul>${done.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${nAdded ? `<p>${nAdded} line${nAdded > 1 ? "s" : ""} added to “Anything else?” (step 6): <b>${ok}</b> worked into the plan${rep.length - ok ? `, <b>${rep.length - ok}</b> need a closer look` : ""}.</p>${reportHTML(rep.slice(0, 40), true)}` : ""}
+      ${ignored.length ? `<p class="hint"><b>Not used</b> (arrival and departure are planned anyway; other lines need a day): ${esc(ignored.slice(0, 12).join(" · "))}${ignored.length > 12 ? " …" : ""}</p>` : ""}
+      ${!done.length && !nAdded ? `<p>I couldn't find a plan in this file. Use the planner's own Excel download as a template, or a text file with lines like “Beijing 3 nights”, “Start 20 Dec 2026”, “Day 2: 9am Forbidden City”.</p>` : ""}</div>
+      <div class="actions"><button type="button" class="btn print-btn" data-importclose>Keep these changes</button>${importUndo ? '<button type="button" class="btn" data-importundo>↶ Undo</button>' : ""}</div></div>`;
+    el.hidden = false;
+    const first = el.querySelector("[data-importclose]");
+    if (first) first.focus();
+  }
+  async function importPlanFile(file) {
+    if (!file || importBusy) return;
+    importBusy = true;
+    try {
+      const name = file.name || "your file";
+      if (file.size > 8 * 1024 * 1024) { toast("That file is too big — keep it under 8 MB."); return; }
+      const buf = await file.arrayBuffer();
+      let P = null;
+      if (/\.xlsx$/i.test(name) || (file.type || "").indexOf("spreadsheetml") >= 0) {
+        toast("Reading your Excel file… (needs internet the first time)");
+        await loadScript(XLSX_LIB);
+        if (!window.ExcelJS) throw new Error("lib");
+        const wb = new window.ExcelJS.Workbook();
+        await wb.xlsx.load(buf);
+        const tables = [], textLines = [];
+        wb.eachSheet((ws) => {
+          const rows = [];
+          ws.eachRow({ includeEmpty: true }, (row, n) => { rows[n - 1] = (row.values || []).slice(1); });
+          for (let k = 0; k < rows.length; k++) if (!rows[k]) rows[k] = [];
+          tables.push({ name: ws.name, rows });
+          rows.forEach((r) => { const t = r.map(cellText).filter((x) => x && x.trim()).join(" ").trim(); if (t) textLines.push(t); });
+        });
+        P = proposalFromTables(tables) || proposalFromText(textLines.join("\n"));
+      } else if (/\.xls$/i.test(name)) {
+        toast("Old .xls files can't be read — open it in Excel and save as .xlsx (or as text) first."); return;
+      } else {
+        const text = new TextDecoder("utf-8").decode(buf);
+        if (/\.(csv|tsv)$/i.test(name) || /^[^\n]*\bday\b[^\n]*[,\t]/i.test(text)) P = proposalFromTables([{ name, rows: csvRows(text) }]);
+        if (!P) P = proposalFromText(text);
+      }
+      applyImport(P || { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {} }, name);
+    } catch (e) {
+      toast("Couldn't read that file. Try the planner's Excel download as a template, or a plain text file.");
+    } finally { importBusy = false; const inp = $("#planFile"); if (inp) inp.value = ""; }
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-importplan]")) { const inp = $("#planFile"); if (inp) inp.click(); }
+    if (e.target.closest("[data-importclose]")) { const el = $("#importBox"); if (el) el.hidden = true; }
+    if (e.target.closest("[data-importundo]") && importUndo) {
+      state = Object.assign(structuredCloneSafe(DEFAULT), JSON.parse(importUndo));
+      importUndo = null;
+      persist(); renderForm(); generate(false);
+      const el = $("#importBox"); if (el) el.hidden = true;
+      toast("Undone — your plan is back as it was.");
+    }
+  });
+  document.addEventListener("change", (e) => { if (e.target && e.target.id === "planFile" && e.target.files && e.target.files[0]) importPlanFile(e.target.files[0]); });
 
   /* ---------- PDF: the compact print layout, rendered page by page (html2canvas + jsPDF from cdnjs) ---------- */
   const PDF_LIBS = ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];

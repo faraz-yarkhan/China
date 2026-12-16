@@ -2,6 +2,15 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-17 — distances from the hotel and city maps
+- Hotels & halal food tab: per city, "How far is everything from <hotel>?" — every sight, halal restaurant and mosque
+  with coordinates, nearest first: straight-line distance, a band (walk / close / metro or taxi / far), the usual way
+  there with time and fare (same estimate as the itinerary), the day it's on the plan, and the 2 nearest other sights;
+  plus a table of distances between the planned places in that city (green under 2 km).
+- Map tab: "Everything near your hotel" buttons per city — hotel pin, 1/3/5/10 km rings, every place numbered as in
+  the table (red on the plan, grey other sights, green halal, teal mosques). Far day trips (>12 km) are off-screen.
+- Excel Key info lists the same distances. Places you added yourself have no coordinates, so they aren't measured.
+
 ## 2026-12-16 (evening) — Excel redesign and round trip; PDF on the claude.ai page
 - Excel download redesigned to match the page: Overview with summary cards, route line, "At a glance" table and
   coloured notes; a new editable Route sheet (start date, City drop-down, Nights); Itinerary days styled like the day

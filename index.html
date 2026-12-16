@@ -985,6 +985,17 @@ td.py { font-family: var(--mono); font-size: 13px; color: var(--sky); }
 @media (max-width: 560px) { .lmap { height: 360px; } }
 .lpin span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; color: #fff; font: 600 12px var(--mono); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
 .leaflet-container { font-family: var(--body); }
+.lring span { display: inline-block; background: rgba(255,255,255,.85); color: #586373; font: 600 11px var(--mono); padding: 0 4px; border-radius: 4px; white-space: nowrap; }
+details.dist { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--paper); }
+details.dist summary { cursor: pointer; font-weight: 600; }
+.dist-tbl td, .dist-tbl th { padding: 6px 8px; font-size: 13.5px; }
+.dist-tbl .dist-no { width: 28px; text-align: center; color: var(--muted); }
+.dist-tbl .dist-km { white-space: nowrap; }
+.dist-tbl tr.dist-plan td { background: var(--seal-soft); }
+.dist-matrix th, .dist-matrix td { padding: 4px 6px; font-size: 12.5px; white-space: nowrap; text-align: center; }
+.dist-matrix tbody th { text-align: left; font-weight: 500; }
+.dist-matrix td.dist-near { background: var(--jade-soft); color: var(--jade); font-weight: 600; }
+.dist-matrix td.dist-self { color: var(--muted); }
 .pv-map { border: 1px solid #ccc; margin: 0.4em 0; }
 .pv-map .tripmap { width: 100%; }
 /* The print copy always uses the light map palette */

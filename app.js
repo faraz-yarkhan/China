@@ -2449,6 +2449,53 @@ Request: ${txt.trim()}`;
     </details>`;
   }
 
+  /* ---------- How far is everything from the hotel (and from each other) ---------- */
+  const distTxt = (d) => (d < 1 ? `${Math.max(50, Math.round((d * 1000) / 50) * 50)} m` : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`);
+  function cityPoints(city) {
+    const H = hotelPoint(city);
+    const days = {};
+    if (lastPlan) lastPlan.days.forEach((d, i) => { if (d.cityId !== city.id) return; timelineFor(d, i).forEach((x) => { if (x.pid) { const a = days[x.pid] = days[x.pid] || []; if (a.indexOf(i + 1) < 0) a.push(i + 1); } }); });
+    const pts = [];
+    city.places.forEach((p) => { if (p.ll) pts.push({ kind: "sight", id: p.id, n: p.n, zh: p.zh, ll: p.ll, m: p.m, x: p.x, days: days[p.id] || [] }); });
+    city.halal.forEach((h) => { if (h.ll) pts.push({ kind: "halal", n: h.n, ll: h.ll, days: [] }); });
+    (city.mosques || []).forEach((h) => { if (h.ll) pts.push({ kind: "mosque", n: h.n, ll: h.ll, days: [] }); });
+    pts.forEach((p) => {
+      p.d = km(H.ll, p.ll); p.go = getThere(H, p, city);
+      if (p.go.mode === "Walk" && p.d >= 0.15) { const w = Math.round(((p.d * 1.35) / 4.5) * 60); p.go = { mode: p.d >= 1 ? "Walk, or a short ride" : "Walk", mins: w, text: p.go.text }; }
+    });
+    pts.sort((a, b) => a.d - b.d);
+    pts.forEach((p, k) => { p.no = k + 1; });
+    const sights = pts.filter((p) => p.kind === "sight");
+    sights.forEach((p) => { p.near = sights.filter((q) => q !== p).map((q) => ({ q, d: km(p.ll, q.ll) })).sort((a, b) => a.d - b.d).slice(0, 2); });
+    return { H, pts };
+  }
+  const KIND_ICON = { sight: "📍", halal: "🍽", mosque: "🕌" };
+  function distanceHTML(city) {
+    const { H, pts } = cityPoints(city);
+    if (!pts.length) return "";
+    const band = (d) => (d < 1 ? "walk" : d < 3 ? "close" : d < 10 ? "ride" : "far");
+    const BAND = { walk: ["🚶 Walking distance", "var(--jade)"], close: ["Close — short ride", "var(--sky)"], ride: ["Metro or taxi", "var(--gold)"], far: ["Far — half or full day", "var(--seal)"] };
+    const rows = pts.map((p) => {
+      const b = BAND[band(p.d)];
+      const fare = (plain(p.go.text).match(/approx\. ([^.,(]+)/) || [])[1];
+      return `<tr${p.days.length ? ' class="dist-plan"' : ""}><td class="dist-no"><b>${p.no}</b></td>
+        <td>${KIND_ICON[p.kind]} <b>${esc(p.n)}</b>${p.zh ? ` <span class="han hint">${esc(p.zh)}</span>` : ""}${p.days.length ? `<br><span class="badge pick">On your plan: day ${p.days.join(", ")}</span>` : ""}${p.near && p.near.length ? `<br><span class="hint">Near: ${p.near.map((o) => `${esc(o.q.n.split(/[:(]/)[0].trim())} (${distTxt(o.d)})`).join(" · ")}</span>` : ""}</td>
+        <td class="dist-km"><b style="color:${b[1]}">${distTxt(p.d)}</b><br><span class="hint">${b[0]}</span></td>
+        <td>${esc(p.go.mode)}${p.go.mins ? ` ~${p.go.mins >= 90 ? (p.go.mins / 60).toFixed(1).replace(".0", "") + " h" : p.go.mins + " min"}` : ""}${fare ? `<br><span class="hint">${esc(fare)}</span>` : ""}</td></tr>`;
+    }).join("");
+    // Distances between the places on your plan in this city
+    const planned = pts.filter((p) => p.kind === "sight" && p.days.length).slice(0, 10);
+    const short = (p) => esc(p.n.split(/[:(&]/)[0].trim());
+    const matrix = planned.length >= 2 ? `<h4>Distances between your planned places (straight line)</h4>
+      <div class="tbl-wrap"><table class="dist-matrix"><thead><tr><th></th><th>🏨</th>${planned.map((p) => `<th title="${esc(p.n)}">${p.no}</th>`).join("")}</tr></thead><tbody>
+      ${planned.map((p) => `<tr><th><b>${p.no}</b> ${short(p)}</th><td>${distTxt(p.d)}</td>${planned.map((q) => `<td${q === p ? ' class="dist-self"' : km(p.ll, q.ll) < 2 ? ' class="dist-near"' : ""}>${q === p ? "—" : distTxt(km(p.ll, q.ll))}</td>`).join("")}</tr>`).join("")}
+      </tbody></table></div><p class="hint">🏨 = your hotel. Green = under 2 km apart, easy to pair on the same day.</p>` : "";
+    return `<details class="dist" open><summary>📏 How far is everything from ${esc(H.hotel && userHotel(city) ? stayName(city) : "the hotel area")}? <span class="hint">(${pts.length} places)</span></summary>
+      <p class="hint">Straight-line distance from ${esc(stayName(city))}, nearest first, with the usual way there and the time door to door. Numbers match the pins on the <a href="#" data-tab="map" data-mapday-open="c:${city.id}">city map ↗</a>.</p>
+      <div class="tbl-wrap"><table class="dist-tbl"><thead><tr><th>#</th><th>Place</th><th>Distance</th><th>Getting there</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${matrix}</details>`;
+  }
+
   function stayHTML(ids) {
     const uniq = ids.filter((v, i, a) => a.indexOf(v) === i);
     return uniq.map((id) => {
@@ -2462,6 +2509,7 @@ Request: ${txt.trim()}`;
         <h4>Best area to stay</h4><p><b>${esc(c.stay.area)}.</b> ${esc(c.stay.why)}</p>
         <h4>${bookedHotel(c) ? "Your hotel" : "Hotels"}</h4><div class="hotels">${hotels}</div>
         ${guidePanel(c)}
+        ${distanceHTML(c)}
         ${state.saved && state.saved[id] ? `<h4>Your lists</h4>${Object.keys(state.saved[id]).map((ln) => `<p><b>${esc(ln)}:</b> ${state.saved[id][ln].map(esc).join(" · ")}</p>`).join("")}` : ""}
         <p class="hint">Book on Trip.com, Booking.com or directly. In the mainland, a small number of hotels still cannot register foreign guests — Trip.com listings show this, and the hotel will register your passport with the police for you.</p>
         <h4>Top-rated things to do</h4><ul>${c.places.filter((p) => p.r >= 2).sort((a, b) => b.r - a.r).map((p) => `<li><b>${esc(p.n)}</b> <span style="color:var(--gold)">${"★".repeat(p.r)}</span> — ${esc(p.d.split(". ")[0].replace(/\.$/, ""))}. <span class="hint">${esc(p.h)} · ${esc(p.c)}</span></li>`).join("")}</ul>
@@ -3064,6 +3112,7 @@ Request: ${txt.trim()}`;
         <h3>Street map — every stop, day by day</h3>
         <p class="hint">Zoom in to see streets. Pick a day to see that day's stops in order (1 = morning). Use two fingers to move the map on a phone. Needs an internet connection.</p>
         <div class="daypick"><button type="button" class="btn small" data-mapday="all" aria-pressed="true">Whole trip</button>${dayBtns}</div>
+        <div class="daypick"><span class="hint">Everything near your hotel:</span>${state.stops.map((s) => s.city).filter((v, k, arr) => arr.indexOf(v) === k).map((id) => `<button type="button" class="btn small" data-mapday="c:${id}">🏨 ${esc(CITIES[id].name)}</button>`).join("")}</div>
         <div id="lmap" class="lmap" role="region" aria-label="Interactive map"></div>
         <p class="hint" id="lmapNote">Map data © OpenStreetMap contributors.</p>
       </section>`;
@@ -3106,13 +3155,34 @@ Request: ${txt.trim()}`;
     document.querySelectorAll("[data-mapday]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mapday === String(which))));
     if (lmapLayer) lmapLayer.remove();
     lmapLayer = L.layerGroup().addTo(lmap);
+    if (String(which).indexOf("c:") !== 0) { const nt = $("#lmapNote"); if (nt && /Rings every/.test(nt.textContent)) nt.textContent = "Map data © OpenStreetMap contributors."; }
     const pts = [];
     const pin = (ll, color, text, tip, big) => {
       pts.push(ll);
       L.marker(ll, { icon: L.divIcon({ className: "lpin", html: `<span style="background:${color}">${esc(text)}</span>`, iconSize: big ? [26, 26] : [22, 22], iconAnchor: big ? [13, 13] : [11, 11] }) })
         .bindTooltip(tip, { direction: "top", offset: [0, -10] }).addTo(lmapLayer);
     };
-    if (which === "all") {
+    if (String(which).indexOf("c:") === 0) {
+      // One city: the hotel, rings at 1 / 3 / 5 / 10 km, and every place numbered as in the distance table
+      const city = CITIES[String(which).slice(2)];
+      if (!city) return;
+      const { H, pts: all } = cityPoints(city);
+      [1, 3, 5, 10].forEach((r) => {
+        L.circle(H.ll, { radius: r * 1000, color: "#586373", weight: 1, opacity: 0.7, dashArray: "4 5", fill: false, interactive: false }).addTo(lmapLayer);
+        L.marker([H.ll[0] + r / 111.32, H.ll[1]], { interactive: false, icon: L.divIcon({ className: "lring", html: `<span>${r} km</span>`, iconSize: [40, 16], iconAnchor: [20, 8] }) }).addTo(lmapLayer);
+      });
+      const COL = { sight: "#586373", halal: "#1D7556", mosque: "#2E7D8C" };
+      all.forEach((p) => {
+        const on = p.days.length;
+        L.marker(p.ll, { icon: L.divIcon({ className: "lpin", html: `<span style="background:${on ? "#B3302A" : COL[p.kind]}">${p.no}</span>`, iconSize: on ? [24, 24] : [20, 20], iconAnchor: on ? [12, 12] : [10, 10] }) })
+          .bindTooltip(`${p.no}. ${esc(p.n)} · ${distTxt(p.d)} from the hotel · ${esc(p.go.mode)}${p.go.mins ? " ~" + p.go.mins + " min" : ""}${on ? " · day " + p.days.join(", ") : ""}`, { direction: "top", offset: [0, -10] }).addTo(lmapLayer);
+        if (p.d <= 12) pts.push(p.ll);
+      });
+      pin(H.ll, "#17202B", "H", `${userHotel(city) ? "Your hotel" : "Hotel area"}: ${esc(stayName(city))}`, true);
+      const far = all.filter((p) => p.d > 12).length;
+      const n = $("#lmapNote");
+      if (n) n.innerHTML = `<b>${esc(city.name)}:</b> <span style="color:#B3302A">●</span> on your plan · <span style="color:#586373">●</span> other sights · <span style="color:#1D7556">●</span> halal food · <span style="color:#2E7D8C">●</span> mosque. Rings every 1, 3, 5 and 10 km from the hotel.${far ? ` ${far} far place${far > 1 ? "s are" : " is"} off-screen — zoom out.` : ""} Map data © OpenStreetMap contributors.`;
+    } else if (which === "all") {
       const seq = routeSequence(lastPlan);
       L.polyline(seq.map((p) => CITIES[p.id].stay.ll), { color: "#B3302A", weight: 3, opacity: 0.85, dashArray: "6 6" }).addTo(lmapLayer);
       lastPlan.days.forEach((d, i) => d.slots.forEach((s) => {
@@ -3650,6 +3720,8 @@ ${pv}
       kv("Halal food", ct.halal.map((h) => h.n).join("; ") || ct.halalTip);
       if (ct.mosques.length) kv("Mosques", ct.mosques.map((m) => m.n).join("; "));
       kv("Getting around", xlText(ct.getAround));
+      const cp = cityPoints(ct).pts;
+      if (cp.length) kv("Distance from the hotel", cp.map((pt) => `${pt.no}. ${pt.n} — ${distTxt(pt.d)}, ${pt.go.mode}${pt.go.mins ? " ~" + pt.go.mins + " min" : ""}${pt.days.length ? " (day " + pt.days.join(", ") + ")" : ""}`).join("\n"));
       if (state.saved && state.saved[id]) Object.keys(state.saved[id]).forEach((ln) => kv(ln, state.saved[id][ln].join(" · ")));
       r++;
     });

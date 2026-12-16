@@ -5805,66 +5805,167 @@ ${pv}
     return row + 1;
   }
 
+  // One line per timeline entry, the same on export and import, to tell which days were edited in Excel
+  const xlRowKey = (start, end, type, what) => `${Math.round(start)}|${Math.round(end)}|${norm(type)}|${norm(what)}`;
+  const XL_ICON_TYPE = () => Object.keys(XL_KIND).map((k) => `${TL_ICON[k] || ""} ${XL_KIND[k][0]}`.trim());
+  function xlValidList(cell, items) { cell.dataValidation = { type: "list", allowBlank: true, showErrorMessage: false, formulae: ['"' + items.join(",").replace(/"/g, "") + '"'] }; }
+
   function buildWorkbook(plan, c) {
     const wb = new window.ExcelJS.Workbook();
     wb.creator = "China & Hong Kong Trip Planner";
     wb.created = new Date();
     const dates = c.startD ? fmtDate(c.startD) + " – " + fmtDate(c.endD) : "Dates not set";
-    const routeTxt = [fromSyd() ? "Sydney" : null].filter(Boolean).concat(state.stops.map((s) => `${CITIES[s.city].name} (${s.nights}N)`), [fromSyd() ? "Sydney" : null].filter(Boolean)).join(" → ");
+    const routeTxt = [fromSyd() ? "✈ Sydney" : null].filter(Boolean).concat(state.stops.map((s) => `${CITIES[s.city].name} ${s.nights}N`), [fromSyd() ? "✈ Sydney" : null].filter(Boolean)).join("  →  ");
+    const HOW = "✏️ To change your plan: edit the Route sheet (cities, nights, start date) and the Itinerary sheet (times, type, activity, details), save, then in the planner tap “📂 Load a proposed plan” and choose this file. The page, the PDF and the other downloads then follow your changes.";
+    const cityNames = Object.keys(CITIES).map((id) => CITIES[id].name);
 
-    // 1. Overview
-    let ws = xlSheet(wb, "Overview", [7, 15, 16, 52, 40]);
-    let r = xlTitle(ws, 1, `${state.days}-day trip · ${dates}`, `${routeTxt}\n${refreshLine()}`, 5);
-    r = xlHead(ws, r, ["Day", "Date", "City", "Plan", "Stay"]);
+    // ---------- 1. Overview: like the summary card at the top of the page ----------
+    let ws = xlSheet(wb, "Overview", [11, 15, 18, 48, 34, 32]);
+    ws.mergeCells(1, 1, 1, 6);
+    let cell = ws.getCell(1, 1);
+    cell.value = { richText: [{ text: "China & Hong Kong Trip Planner  ", font: xlFont({ size: 20, bold: true }) }, { text: "中国 · 香港", font: xlFont({ size: 16, bold: true, color: { argb: XL.seal } }) }] };
+    ws.getRow(1).height = 32;
+    ws.mergeCells(2, 1, 2, 6); cell = ws.getCell(2, 1);
+    cell.value = `${String(state.days)}-day trip · ${dates}`; cell.font = xlFont({ size: 13, bold: true, color: { argb: XL.seal } }); ws.getRow(2).height = 20;
+    ws.mergeCells(3, 1, 3, 6); cell = ws.getCell(3, 1);
+    cell.value = routeTxt; cell.font = xlFont({ size: 11, bold: true }); cell.alignment = { wrapText: true }; xlFit(ws, ws.getRow(3));
+    // fact cards
+    const b = BUDGET[state.budget];
+    const facts = [[`${state.days} days / ${state.days - 1} nights`, "LENGTH"], [`${state.stops.length} ${state.stops.length === 1 ? "stop" : "stops"}`, "CITIES"], [xlText(b.day), `${b.label.toUpperCase()} / PERSON / DAY`], [state.pace === "relaxed" ? "Relaxed" : "Balanced", "PACE"], [dates, "DATES"]];
+    const fr = ws.getRow(5), lr = ws.getRow(6);
+    [[1, 2], [3, 3], [4, 4], [5, 5], [6, 6]].forEach((span, k) => {
+      if (span[0] !== span[1]) { ws.mergeCells(5, span[0], 5, span[1]); ws.mergeCells(6, span[0], 6, span[1]); }
+      const v = fr.getCell(span[0]), l = lr.getCell(span[0]);
+      v.value = facts[k][0]; v.font = xlFont({ size: 12, bold: true }); v.border = { top: { style: "medium", color: { argb: XL.ink } } }; v.alignment = { wrapText: true, vertical: "top" };
+      l.value = facts[k][1]; l.font = xlFont({ size: 8, color: { argb: XL.muted } });
+    });
+    fr.height = 22; lr.height = 13;
+    ws.mergeCells(8, 1, 8, 6); cell = ws.getCell(8, 1);
+    cell.value = HOW; cell.font = xlFont({ size: 9, color: { argb: XL.sky } }); cell.fill = xlFill(XL.skySoft); cell.alignment = { wrapText: true, vertical: "middle" }; xlFit(ws, ws.getRow(8), 30);
+    let r = 10;
+    r = xlBand(ws, r, "At a glance", 6, XL.white, XL.ink, 14);
+    ws.getRow(r - 1).getCell(1).border = { bottom: { style: "medium", color: { argb: XL.seal } } };
+    r = xlHead(ws, r, ["Day", "Date", "City", "Plan", "Sleep", "Weather"]);
     ws.pageSetup.printTitlesRow = `${r - 1}:${r - 1}`;
     plan.days.forEach((d, i) => {
       const row = ws.getRow(r++);
-      row.values = [i + 1, d.date ? xlDate(d.date) : "", `${d.city.name} ${d.city.zh}`, xlText(dayTitle(d)) + (KIND[d.kind] ? ` (${KIND[d.kind]})` : ""), stayName(d.city)];
-      row.eachCell((cell) => { cell.font = xlFont(); cell.alignment = { wrapText: true, vertical: "top" }; cell.border = xlLine; });
-      row.getCell(1).font = xlFont({ bold: true, color: { argb: XL.seal } }); row.getCell(1).alignment = { horizontal: "center", vertical: "top" };
+      const wx = d.date && wxData(d) ? (() => { const x = wxData(d); return `${x.w.src === "forecast" ? "" : "~"}${deg(x.w.hi)} / ${deg(x.w.lo)}`; })() : "";
+      row.values = [i + 1, d.date ? xlDate(d.date) : "", `${d.city.name} ${d.city.zh}`, xlText(dayTitle(d)) + (KIND[d.kind] ? `\n${KIND[d.kind].toUpperCase()}` : ""), i === plan.days.length - 1 ? "✈ Home" : "🛏 " + stayName(d.city), wx];
+      row.eachCell({ includeEmpty: true }, (cl, n) => { if (n > 6) return; cl.font = xlFont({ size: 10 }); cl.alignment = { wrapText: true, vertical: "top" }; cl.border = xlLine; });
+      const stamp = row.getCell(1);
+      stamp.font = xlFont({ size: 13, bold: true, color: { argb: XL.seal } }); stamp.alignment = { horizontal: "center", vertical: "middle" };
+      stamp.border = { top: { style: "medium", color: { argb: XL.seal } }, bottom: { style: "medium", color: { argb: XL.seal } }, left: { style: "medium", color: { argb: XL.seal } }, right: { style: "medium", color: { argb: XL.seal } } };
       if (d.date) row.getCell(2).numFmt = "ddd d mmm";
-      if (i % 2) row.eachCell((cell) => { cell.fill = xlFill(XL.paper); });
-      xlFit(ws, row);
+      row.getCell(2).font = xlFont({ size: 9, color: { argb: XL.muted } });
+      row.getCell(3).font = xlFont({ bold: true });
+      row.getCell(5).font = xlFont({ size: 9, color: { argb: XL.muted } });
+      xlFit(ws, row, 30);
     });
     r++;
-    r = xlBand(ws, r, "Notes", 5, XL.paper, XL.ink, 11);
-    c.notes.filter((n) => n[1] !== "Example").forEach(([, t, h]) => { r = xlNote(ws, r, `${t}: ${xlText(h)}`, 5, { size: 10 }); });
+    r = xlBand(ws, r, "Notes", 6, XL.white, XL.ink, 14);
+    ws.getRow(r - 1).getCell(1).border = { bottom: { style: "medium", color: { argb: XL.seal } } };
+    const NOTE_FILL = { warn: [XL.sealSoft, XL.seal], info: [XL.skySoft, XL.sky], good: [XL.jadeSoft, XL.jade] };
+    c.notes.filter((n) => n[1] !== "Example").forEach(([k, t, h]) => {
+      const f = NOTE_FILL[k] || NOTE_FILL.info, row = ws.getRow(r);
+      ws.mergeCells(r, 2, r, 6);
+      row.getCell(1).value = String(t).toUpperCase(); row.getCell(1).font = xlFont({ size: 8, bold: true, color: { argb: f[1] } });
+      row.getCell(2).value = xlText(h); row.getCell(2).font = xlFont({ size: 10 });
+      [1, 2].forEach((n) => { row.getCell(n).fill = xlFill(f[0]); row.getCell(n).alignment = { wrapText: true, vertical: "top" }; });
+      xlFit(ws, row, 18); r += 2;
+    });
 
-    // 2. Itinerary — one printed page per day, like the print layout
-    ws = xlSheet(wb, "Itinerary", [6, 13, 7, 7, 10, 34, 48, 44, 18, 8], true);
-    r = xlTitle(ws, 1, "Day by day", "Edit any cell: times are real times (hh:mm) and dates real dates. Each day prints on its own page.", 10);
-    r = xlHead(ws, r, ["Day", "Date", "Start", "End", "Type", "What", "Details", "Getting there", "Cost", "Map"]);
+    // ---------- 2. Route: the part to edit for cities, nights and dates ----------
+    ws = xlSheet(wb, "Route", [6, 26, 10, 46]);
+    r = xlTitle(ws, 1, "Route — edit me", "Change a city (pick from the list), the nights, or the order; add or delete a row to add or drop a city. The start date is the day you land. Then load this file back into the planner.", 4);
+    const sd = ws.getRow(r);
+    sd.getCell(1).value = "Start date"; ws.mergeCells(r, 1, r, 2); sd.getCell(1).font = xlFont({ bold: true });
+    sd.getCell(3).value = c.startD ? xlDate(c.startD) : null; sd.getCell(3).numFmt = "d mmm yyyy";
+    sd.getCell(3).font = xlFont({ bold: true, color: { argb: XL.seal } }); sd.getCell(3).fill = xlFill(XL.goldSoft);
+    sd.getCell(3).border = { bottom: { style: "thin", color: { argb: XL.gold } } };
+    sd.getCell(4).value = c.startD ? "" : "← type the date you land (day, month and year)"; sd.getCell(4).font = xlFont({ size: 9, color: { argb: XL.muted } });
+    sd.height = 20;
+    r += 2;
+    r = xlHead(ws, r, ["#", "City", "Nights", "Notes"]);
+    const routeStart = r;
+    state.stops.forEach((s, k) => {
+      const row = ws.getRow(r++);
+      row.values = [k + 1, CITIES[s.city].name, s.nights, ((s.trips || []).length ? "Day trips: " + s.trips.map((t) => tripLabel(t, s.city)).join("; ") : "")];
+      row.eachCell({ includeEmpty: true }, (cl, n) => { if (n > 4) return; cl.font = xlFont(); cl.border = xlLine; cl.alignment = { vertical: "top", wrapText: true }; });
+      [2, 3].forEach((n) => { row.getCell(n).fill = xlFill(XL.goldSoft); });
+      row.getCell(2).font = xlFont({ bold: true }); row.getCell(1).font = xlFont({ color: { argb: XL.muted } });
+      xlFit(ws, row, 18);
+    });
+    for (let k = 0; k < 4; k++) { const row = ws.getRow(r + k); row.getCell(1).value = state.stops.length + k + 1; row.getCell(1).font = xlFont({ color: { argb: XL.line } }); [2, 3].forEach((n) => { row.getCell(n).fill = xlFill(XL.paper); }); row.height = 18; }
+    for (let k = routeStart; k < r + 4; k++) { xlValidList(ws.getCell(k, 2), cityNames); ws.getCell(k, 3).dataValidation = { type: "whole", operator: "between", allowBlank: true, formulae: [1, 30] }; }
+    ws.getRow(r + 5).getCell(2).value = `Total: ${state.days - 1} nights · ${state.days} days (the last day is the flight home).`;
+    ws.getRow(r + 5).getCell(2).font = xlFont({ size: 9, color: { argb: XL.muted } });
+
+    // ---------- 3. Itinerary: each day like the day cards on the page ----------
+    ws = xlSheet(wb, "Itinerary", [8, 8, 8, 13, 34, 46, 42, 18, 8], true);
+    r = xlTitle(ws, 1, "Day by day", "✏️ Edit Start, End, Type, What or Details. To add something, insert a row inside the day and fill Day, Start, End, Type and What. Delete a row to drop it. Then load this file back into the planner. Each day prints on its own page.", 9);
+    r = xlHead(ws, r, ["Day", "Start", "End", "Type", "What", "Details", "Getting there", "Cost", "Map"]);
     ws.pageSetup.printTitlesRow = `${r - 1}:${r - 1}`;
     ws.views = [{ state: "frozen", ySplit: r - 1, showGridLines: false }];
+    const typeList = XL_ICON_TYPE();
+    const meta = [];
     plan.days.forEach((d, i) => {
+      // stamp + title, like the day card's header
+      const head = ws.getRow(r);
+      head.getCell(1).value = `Day ${i + 1}`;
+      head.getCell(1).font = xlFont({ size: 11, bold: true, color: { argb: XL.white } }); head.getCell(1).fill = xlFill(XL.seal);
+      head.getCell(1).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      ws.mergeCells(r, 2, r, 9);
+      head.getCell(2).value = { richText: [
+        { text: `${d.date ? fmtDate(d.date) + " · " : ""}${d.city.name} ${d.city.zh} — `, font: xlFont({ size: 11, bold: true, color: { argb: XL.muted } }) },
+        { text: xlText(dayTitle(d)), font: xlFont({ size: 13, bold: true }) },
+        { text: KIND[d.kind] ? "   " + KIND[d.kind].toUpperCase() : "", font: xlFont({ size: 9, bold: true, color: { argb: XL.gold } }) }] };
+      head.getCell(2).fill = xlFill(XL.paper); head.getCell(2).alignment = { vertical: "middle", wrapText: true };
+      head.getCell(2).border = { top: { style: "medium", color: { argb: XL.seal } } };
+      head.height = 30; r++;
       const firstInCity = d.kind === "arrival" || d.kind === "transfer";
-      r = xlBand(ws, r, `Day ${i + 1}${d.date ? " · " + fmtDate(d.date) : ""} · ${d.city.name} ${d.city.zh} — ${xlText(dayTitle(d))}${KIND[d.kind] ? " · " + KIND[d.kind] : ""}`, 10);
-      const meta = [];
-      if (firstInCity) meta.push(`Stay: ${userHotel(d.city) ? stayName(d.city) + " (your hotel)" : d.city.stay.area}. Halal near hotel: ${eatNear(d.city, stayLL(d.city), 2).located.map((h) => h.n).join("; ") || d.city.halalTip}`);
-      if (d.date && wxPlain(d)) meta.push(wxPlain(d));
-      if (meta.length) r = xlNote(ws, r, xlText(meta.join("\n")), 10, { italic: true, color: { argb: XL.muted } });
-      timelineFor(d, i).forEach((x) => {
+      const info = [];
+      if (firstInCity) info.push(`🛏 Stay: ${userHotel(d.city) ? stayName(d.city) + " (your hotel)" : d.city.stay.area}  ·  🍽 Halal near hotel: ${eatNear(d.city, stayLL(d.city), 2).located.map((h) => h.n).join("; ") || d.city.halalTip}`);
+      if (d.date && wxPlain(d)) info.push("🌤 " + wxPlain(d));
+      if (info.length) {
+        ws.mergeCells(r, 2, r, 9);
+        const ir = ws.getRow(r); ir.getCell(2).value = xlText(info.join("\n")); ir.getCell(2).font = xlFont({ size: 9, italic: true, color: { argb: XL.muted } });
+        ir.getCell(2).alignment = { wrapText: true, vertical: "top" }; ir.getCell(1).fill = xlFill(XL.sealSoft); xlFit(ws, ir); r++;
+      }
+      const items = timelineFor(d, i);
+      meta.push([i + 1, d.cityId, items.map((x) => xlRowKey(x.start, Math.max(x.end, x.start), (XL_KIND[x.k] || [x.k])[0], x.title)).join("~"), isEdited(d, i) ? 1 : 0]);
+      items.forEach((x) => {
         const slot = x.pid ? d.slots.find((s) => s.type === "act" && s.p.id === x.pid) : null;
         const p = slot ? slot.p : null;
         const kind = XL_KIND[x.k] || [x.k, XL.ink];
+        const icon = x.icon || TL_ICON[x.k] || "";
         const details = [p ? firstSentence(p.d) : "", x.note || "", p && p.h ? "Allow " + p.h + "." : ""].filter(Boolean).join(" ");
         const row = ws.getRow(r++);
-        row.values = [i + 1, d.date ? xlDate(d.date) : "", xlTime(x.start), xlTime(Math.max(x.end, x.start)), kind[0], x.title, xlText(details), slot ? xlText(slot.how.text) : "", p && p.c ? xlText(p.c) : "", ""];
-        if (x.ll) row.getCell(10).value = { text: "Map ↗", hyperlink: xlMap(x.ll, x.title) };
-        row.eachCell({ includeEmpty: true }, (cell, n) => { if (n > 10) return; cell.font = xlFont({ size: 9 }); cell.alignment = { wrapText: true, vertical: "top" }; cell.border = xlLine; });
-        row.getCell(1).font = xlFont({ size: 9, color: { argb: XL.muted } }); row.getCell(1).alignment = { horizontal: "center", vertical: "top" };
-        row.getCell(2).font = xlFont({ size: 9, color: { argb: XL.muted } });
-        if (d.date) row.getCell(2).numFmt = "ddd d mmm";
-        row.getCell(3).numFmt = "hh:mm"; row.getCell(4).numFmt = "hh:mm";
-        row.getCell(3).font = xlFont({ size: 9, bold: true });
-        row.getCell(5).font = xlFont({ size: 9, bold: true, color: { argb: kind[1] } });
-        row.getCell(6).font = xlFont({ size: 10, bold: true, color: { argb: kind[1] } });
-        if (x.ll) row.getCell(10).font = xlFont({ size: 9, color: { argb: XL.sky }, underline: true });
-        xlFit(ws, row);
+        row.values = [i + 1, xlTime(x.start), xlTime(Math.max(x.end, x.start)), `${icon} ${kind[0]}`.trim(), x.title, xlText(details), slot ? xlText(slot.how.text) : "", p && p.c ? xlText(p.c) : "", ""];
+        if (x.ll) row.getCell(9).value = { text: "Map ↗", hyperlink: xlMap(x.ll, x.title) };
+        row.eachCell({ includeEmpty: true }, (cl, n) => { if (n > 9) return; cl.font = xlFont({ size: 9 }); cl.alignment = { wrapText: true, vertical: "top" }; cl.border = xlLine; });
+        row.getCell(1).font = xlFont({ size: 8, color: { argb: XL.line } }); row.getCell(1).alignment = { horizontal: "center", vertical: "top" }; row.getCell(1).fill = xlFill(XL.sealSoft);
+        [2, 3].forEach((n) => { row.getCell(n).numFmt = "hh:mm"; row.getCell(n).font = xlFont({ size: 10, bold: n === 2, color: { argb: n === 2 ? XL.ink : XL.muted } }); });
+        row.getCell(4).font = xlFont({ size: 9, bold: true, color: { argb: kind[1] } });
+        row.getCell(5).font = xlFont({ size: 10, bold: true, color: { argb: kind[1] } });
+        row.getCell(5).border = { left: { style: "thick", color: { argb: kind[1] } }, bottom: { style: "thin", color: { argb: XL.line } } };
+        row.getCell(8).font = xlFont({ size: 9, color: { argb: XL.gold } });
+        if (x.ll) row.getCell(9).font = xlFont({ size: 9, color: { argb: XL.sky }, underline: true });
+        xlValidList(row.getCell(4), typeList);
+        row.getCell(2).dataValidation = row.getCell(3).dataValidation = { type: "time", operator: "between", allowBlank: true, showErrorMessage: true, errorTitle: "Time", error: "Type a time like 09:30", formulae: [0, 0.99999] };
+        xlFit(ws, row, 18);
       });
-      if (d.back && d.kind !== "depart" && !timelineFor(d, i).some((x) => /^Back to the hotel/.test(x.title))) r = xlNote(ws, r, "Back to the hotel: " + xlText(d.back.text), 10, { color: { argb: XL.muted } });
-      if (i < plan.days.length - 1) ws.getRow(r - 1).addPageBreak();
+      if (d.back && d.kind !== "depart" && !items.some((x) => /^Back to the hotel/.test(x.title))) {
+        ws.mergeCells(r, 2, r, 9); const br = ws.getRow(r); br.getCell(2).value = "🏨 Back to the hotel: " + xlText(d.back.text); br.getCell(2).font = xlFont({ size: 9, color: { argb: XL.muted } }); br.getCell(2).alignment = { wrapText: true }; br.getCell(1).fill = xlFill(XL.sealSoft); xlFit(ws, br); r++;
+      }
+      ws.getRow(r).height = 10;
+      if (i < plan.days.length - 1) ws.getRow(r).addPageBreak();
+      r++;
     });
+
+    // ---------- hidden: the plan as exported, to see what was changed when it comes back ----------
+    const mws = wb.addWorksheet("_planner", { state: "veryHidden" });
+    mws.addRow(["planner-export", 2, new Date().toISOString(), state.stops.map((s) => s.city + ":" + s.nights).join(",")]);
+    meta.forEach((m) => mws.addRow(m));
 
     // 3. Key information
     ws = xlSheet(wb, "Key info", [24, 96]);
@@ -5886,6 +5987,7 @@ ${pv}
       kv("Halal food", ct.halal.map((h) => h.n).join("; ") || ct.halalTip);
       if (ct.mosques.length) kv("Mosques", ct.mosques.map((m) => m.n).join("; "));
       kv("Getting around", xlText(ct.getAround));
+      if (state.saved && state.saved[id]) Object.keys(state.saved[id]).forEach((ln) => kv(ln, state.saved[id][ln].join(" · ")));
       r++;
     });
     // Border forms, with the official links (same steps as Before you go)
@@ -6177,6 +6279,12 @@ ${pv}
     for (let r = h + 1; r < rows.length; r++) {
       const row = rows[r] || [];
       const dv = row[col.day];
+      const rowText = row.map(cellText).filter((x, k, arr) => x && arr.indexOf(x) === k).join(" · ");
+      if (/^\s*day\s*\d{1,2}\s*$/i.test(cellText(dv)) && col.start != null && cellText(row[col.start]).length > 8 && cellMinutes(row[col.start]) == null) {
+        const bn = +cellText(dv).replace(/\D+/g, "");
+        out.bands[bn] = cityIn(cellText(row[col.start]).split(/—/)[0]) || cityIn(rowText);
+        continue;
+      }
       let dn = typeof dv === "number" ? dv : parseInt(cellText(dv).replace(/^\s*day\s*/i, ""), 10);
       if (!(dn >= 1 && dn <= 60) || (typeof dv !== "number" && /[·—–:]/.test(cellText(dv)))) {
         const band = cellText(row[0]).match(/^\s*day\s*(\d{1,2})\b/i); // "Day 3 · Sun 22 Dec · Xi'an 西安 — …"
@@ -6204,10 +6312,34 @@ ${pv}
     return route;
   }
 
+  // The Route sheet: a start date and rows of City / Nights
+  function readRouteSheet(rows) {
+    const out = { route: [], start: "" };
+    let cc = -1, nc = -1;
+    rows.forEach((row) => {
+      row = row || [];
+      const first = cellText(row[0]);
+      if (/start date/i.test(first) && !out.start) { for (let k = 1; k < row.length; k++) { if (typeof row[k] === "string" && /←|type the date/.test(row[k])) continue; const d = toIso(row[k]); if (d) { out.start = d; break; } } return; }
+      if (cc < 0) { row.forEach((v, k) => { const t = norm(cellText(v)); if (t === "city") cc = k; else if (/^nights?$/.test(t)) nc = k; }); return; }
+      if (nc < 0) return;
+      const cid = cityIn(cellText(row[cc])), n = typeof row[nc] === "number" ? row[nc] : parseInt(cellText(row[nc]), 10);
+      if (cid && n >= 1) out.route.push({ city: cid, nights: Math.min(30, Math.round(n)) });
+    });
+    return out;
+  }
   function proposalFromTables(tables) {
-    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, source: "table" };
-    const parsed = tables.map((t) => ({ name: t.name, T: readTable(t.rows) })).filter((x) => x.T);
-    if (!parsed.length) return null;
+    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, fileCity: {}, changed: [], unchanged: 0, source: "table" };
+    let meta = null, routeSheet = null;
+    tables.forEach((t) => {
+      if (t.name === "_planner" && t.rows[0] && cellText(t.rows[0][0]) === "planner-export") {
+        meta = { days: {} };
+        t.rows.slice(1).forEach((r) => { if (r && typeof r[0] === "number") meta.days[r[0]] = { city: cellText(r[1]), keys: cellText(r[2]), edited: r[3] === 1 }; });
+      }
+      if (/^route$/i.test(t.name)) routeSheet = readRouteSheet(t.rows);
+    });
+    const parsed = tables.filter((t) => t.name !== "_planner").map((t) => ({ name: t.name, T: readTable(t.rows) })).filter((x) => x.T);
+    if (!parsed.length && !(routeSheet && routeSheet.route.length)) return null;
+    P.meta = !!meta;
     let maxDay = 0;
     parsed.forEach((x) => {
       Object.keys(x.T.bands).forEach((k) => { if (x.T.bands[k] && !P.dayCity[k]) P.dayCity[k] = x.T.bands[k]; maxDay = Math.max(maxDay, +k); });
@@ -6219,7 +6351,25 @@ ${pv}
     });
     const score = (x) => x.T.col.what == null ? -1 : x.T.rows.filter((r) => r.what).length + x.T.rows.filter((r) => r.start != null).length;
     const main = parsed.filter((x) => /itinerar|schedule|day by day/i.test(x.name) && score(x) > 0)[0] || parsed.slice().sort((a, b) => score(b) - score(a))[0];
-    if (main && score(main) > 0) {
+    if (main) P.fileCity = main.T.bands;
+    if (meta && main && score(main) > 0) {
+      // The planner's own export: only days whose rows differ from the export become your edits
+      const byDay = {};
+      main.T.rows.forEach((r) => { if (r.what) (byDay[r.day] = byDay[r.day] || []).push(r); });
+      Object.keys(meta.days).concat(Object.keys(byDay)).filter((v, k, arr) => arr.indexOf(v) === k).forEach((dk) => {
+        const rows = byDay[dk] || [];
+        rows.filter((r) => r.start == null).forEach((r) => { if (IMPLICIT.test(r.what)) P.ignored.push(`Day ${dk}: ${r.what}`); else P.lines.push(`${r.what} on day ${dk}`); });
+        const timedRows = rows.filter((r) => r.start != null).sort((x, y) => x.start - y.start || (x.end || x.start) - (y.end || y.start));
+        const keys = timedRows.map((r) => xlRowKey(r.start, r.end != null && r.end >= r.start ? r.end : r.start, r.type, r.what)).join("~");
+        if (meta.days[dk] && keys === meta.days[dk].keys) {
+          P.unchanged++;
+          if (meta.days[dk].edited && timedRows.length) { P.days[dk] = timedRows; P.dayFrom[dk] = main.T.bands[dk] || meta.days[dk].city; P.kept = (P.kept || 0) + 1; }
+          return;
+        }
+        if (!timedRows.length && !main.T.bands[dk]) return;
+        P.days[dk] = timedRows; P.dayFrom[dk] = main.T.bands[dk] || (meta.days[dk] || {}).city; P.changed.push(+dk);
+      });
+    } else if (main && score(main) > 0) {
       const timed = {};
       main.T.rows.forEach((r) => { if (r.what && r.start != null) timed[r.day] = (timed[r.day] || 0) + 1; });
       main.T.rows.forEach((r) => {
@@ -6230,6 +6380,8 @@ ${pv}
       });
     }
     P.route = routeFromDays(P.dayCity, maxDay);
+    if (routeSheet && routeSheet.route.length) P.route = routeSheet.route;
+    if (routeSheet && routeSheet.start) P.start = routeSheet.start;
     return P;
   }
 
@@ -6476,17 +6628,35 @@ ${pv}
     let placed = 0, nDays = 0;
     const skipped = [];
     const remade = [];
-    Object.keys(P.days).forEach((dn) => {
-      const i = +dn - 1, d = lastPlan.days[i];
-      if (!d) { skipped.push(+dn); return; }
+    // Blocks of consecutive days in one city, in the file and in the new plan
+    const blocksOf = (cityAt, n) => { const bl = []; for (let x = 1; x <= n; x++) { const cx = cityAt(x); const last = bl[bl.length - 1]; if (last && last.city === cx) last.len++; else bl.push({ city: cx, start: x, len: 1 }); } return bl; };
+    const fc = P.fileCity || {}, fMax = Math.max.apply(null, [0].concat(Object.keys(fc).map(Number)));
+    const fBlocks = fMax ? blocksOf((x) => fc[x] || null, fMax) : [];
+    const nBlocks = blocksOf((x) => lastPlan.days[x - 1].cityId, lastPlan.days.length);
+    const target = (dn) => {
+      if (!fBlocks.length || !fc[dn]) return +dn;
+      const bi = fBlocks.findIndex((bl) => dn >= bl.start && dn < bl.start + bl.len);
+      if (bi < 0) return +dn;
+      const fb = fBlocks[bi], occ = fBlocks.slice(0, bi).filter((bl) => bl.city === fb.city).length, k = dn - fb.start;
+      const same = nBlocks.filter((bl) => bl.city === fb.city)[occ];
+      if (!same || k >= same.len) return null;
+      if (k === 0) { const nPrev = nBlocks[nBlocks.indexOf(same) - 1], fPrev = fBlocks[bi - 1]; if ((nPrev ? nPrev.city : null) !== (fPrev ? fPrev.city : null)) return null; }
+      return same.start + k;
+    };
+    Object.keys(P.days).forEach((dn0) => {
+      const tdn = target(+dn0);
+      if (tdn == null) { remade.push(+dn0); return; }
+      const dn = String(tdn), i = tdn - 1, d = lastPlan.days[i];
+      if (!d) { skipped.push(+dn0); return; }
       const was = P.dayFrom || {}, prev = lastPlan.days[i - 1];
-      if ((was[dn] && was[dn] !== d.cityId) || (prev && was[+dn - 1] && was[+dn - 1] !== prev.cityId)) { remade.push(+dn); return; }
-      const items = P.days[dn].map((r, n) => importItem(r, d.city, n)).sort((a, b) => a.start - b.start || a.end - b.end);
+      if (!fBlocks.length && ((was[dn0] && was[dn0] !== d.cityId) || (prev && was[+dn0 - 1] && was[+dn0 - 1] !== prev.cityId))) { remade.push(+dn0); return; }
+      const items = P.days[dn0].map((r, n) => importItem(r, d.city, n)).sort((a, b) => a.start - b.start || a.end - b.end);
       state.edits = state.edits || {};
       state.edits[dayKey(d, i)] = items;
       placed += items.length; nDays++;
     });
-    if (nDays) { persist(); generate(false); done.push(`${placed} timed activities set exactly on ${nDays} day${nDays > 1 ? "s" : ""} (shown as “edited”; use “Reset day” on a day to go back to the suggested plan).`); }
+    if (nDays) { persist(); generate(false); done.push(`${placed} timed activities set exactly on ${nDays} day${nDays > 1 ? "s" : ""}${P.meta ? (P.kept ? " (the days you changed, plus your earlier edits)" : " you changed") : ""} (shown as “edited”; use “Reset day” on a day to go back to the suggested plan).`); }
+    if (P.meta && P.unchanged) done.push(`${P.unchanged} day${P.unchanged > 1 ? "s" : ""} unchanged in the file — kept as planned.`);
     if (remade.length) done.push(`Day${remade.length > 1 ? "s" : ""} ${remade.join(", ")}: the file's timeline there was written for a different city, so the planner made a fresh plan for ${remade.length > 1 ? "those days" : "that day"}.`);
     if (skipped.length) done.push(`⚠️ Day${skipped.length > 1 ? "s" : ""} ${skipped.join(", ")} in the file ${skipped.length > 1 ? "are" : "is"} past the end of the trip, so ${skipped.length > 1 ? "they were" : "it was"} left out.`);
     const rep = (lastPlan.report || []).filter((x) => x.kind === "req" && add.indexOf(x.label) >= 0);
@@ -6626,7 +6796,6 @@ ${pv}
 
   async function makePDF() {
     if (pdfBusy) return;
-    if (window.NO_PRINT) { showPrintHelp("blocked"); return; }
     if (!lastPlan) return;
     pdfBusy = true;
     let view = null;
@@ -6723,7 +6892,7 @@ ${pv}
       const ids = state.stops.map((x) => CITIES[x.city].name).filter((v, i, a) => a.indexOf(v) === i);
       const blob = pdf.output("blob");
       const t = $(".toast"); if (t) t.hidden = true;
-      deliverFile(blob, `China trip itinerary (${state.days} days).pdf`, "PDF", `${pages} A4 pages laid out like the planner page: summary and route map, day-by-day plans, map, hotels & halal food, before you go and phrases (${ids.join(", ")}). For a shorter version, use Print.`);
+      await offerFile(blob, `China trip itinerary (${state.days} days).pdf`, "PDF", `${pages} A4 pages laid out like the planner page: summary and route map, day-by-day plans, map, hotels & halal food, before you go and phrases (${ids.join(", ")}). For a shorter version, use Print.`);
     } catch (e) {
       toast("Couldn't make the PDF — it needs an internet connection the first time. You can also use Print → Save as PDF.");
     } finally {

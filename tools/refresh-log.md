@@ -2,6 +2,15 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-16 (evening) — Excel redesign and round trip; PDF on the claude.ai page
+- Excel download redesigned to match the page: Overview with summary cards, route line, "At a glance" table and
+  coloured notes; a new editable Route sheet (start date, City drop-down, Nights); Itinerary days styled like the day
+  cards (red "Day n" stamp, title band, stay/weather/halal line, type icons and colours, Type drop-down, time checks).
+- Hidden "_planner" sheet records the plan as exported; loading the file back applies only the days that changed
+  (plus earlier edits), the Route sheet sets cities/nights/start date, and edits follow the same day of the same city
+  stay when nights change.
+- Download PDF now works on the claude.ai page (downloads capability) instead of showing "blocked".
+
 ## 2026-12-16 (later) — plan import understands free-form lists
 - Paste box in "Load a proposed plan" (no file needed).
 - Text reader: city headings with their own Day 1, Day 2… (each city's Day 1 = arrival day; nights = days listed);

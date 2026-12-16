@@ -1259,8 +1259,9 @@
   const MON_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
   const WEEKDAY = [/\bsun(day)?\b/, /\bmon(day)?\b/, /\btue(s|sday)?\b/, /\bwed(nesday)?\b/, /\bthu(rs|rsday)?\b/, /\bfri(day)?\b/, /\bsat(urday)?\b/];
   const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
-  const GENERIC = new Set("the and with from town city mountain mountains temple park museum street old lake river tower towers palace great national scenic area night market view bridge garden gardens hall road west east north south ancient centre center square new tour trip visit day half full".split(" "));
+  const GENERIC = new Set("the and with from town city mountain mountains temple park museum street old lake river tower towers palace great national scenic area night market view bridge garden gardens hall road west east north south ancient centre center square new tour trip visit day half full cruise french bakery mall shopping coffee cafe food stalls experience restaurant".split(" "));
   const norm = (s) => String(s || "").toLowerCase().replace(/[’'`]/g, "").replace(/[^a-z0-9一-鿿]+/g, " ").trim();
+  Object.keys(CITIES).forEach((id) => norm(CITIES[id].name).split(" ").forEach((w) => GENERIC.add(w)));
   const MEAL_WIN = { breakfast: [7 * 60 + 30, 8 * 60 + 30], lunch: [12 * 60, 13 * 60], dinner: [18 * 60 + 30, 19 * 60 + 30] };
   const PART_WIN = { morning: [9 * 60, 12 * 60 + 30], afternoon: [13 * 60 + 30, 17 * 60 + 30], evening: [17 * 60, 21 * 60 + 30], night: [19 * 60, 22 * 60], "half day": [13 * 60, 18 * 60], "full day": [8 * 60, 18 * 60 + 30] };
 
@@ -1442,7 +1443,11 @@
     else if (here) {
       const bh = bestHalal(t, CITIES[here]);
       if (bh && (cmd.meal || /\b(eat|food|restaurant|halal|noodle|meal)\b/.test(t))) { cmd.action = "meal"; cmd.halal = bh.k; cmd.meal = cmd.meal || "dinner"; }
-      else if (cmd.meal) cmd.action = "meal";
+      else if (cmd.meal) {
+        cmd.action = "meal";
+        const wm = raw.match(/\b(?:breakfast|brunch|lunch|dinner|supper)\s+(?:at|in|@)\s+(.+)$/i);
+        if (wm) { const w = wm[1].replace(/\s+(?:on day|on \d|at \d|from \d|around \d|in the (?:morning|afternoon|evening))\b.*$/i, "").trim(); if (w && !/^\d/.test(w)) { const wc = cityIn(w); if (!wc || norm(w).length > norm(CITIES[wc].name).length + 3) cmd.where = w.charAt(0).toUpperCase() + w.slice(1); } }
+      }
       else if (free) cmd.action = "free";
     }
     if (!cmd.action && (cmd.start != null || cmd.part) && dayIdx != null) {
@@ -1704,7 +1709,8 @@
     } else if (cmd.action === "meal") {
       const h = cmd.halal != null ? A.halal[cmd.halal] : null;
       const word = cmd.meal === "breakfast" ? "Breakfast" : cmd.meal === "lunch" ? "Lunch" : "Dinner";
-      r.items.push(make({ k: "meal", title: h ? word + " — " + h.n : word + " (halal)", start: s, end: e, ll: h ? h.ll : null, note: h ? h.note : A.halalTip }));
+      const named = !h && cmd.where ? cmd.where : "";
+      r.items.push(make({ k: "meal", title: h ? word + " — " + h.n : named ? word + " — " + named : word + " (halal)", start: s, end: e, ll: h ? h.ll : null, note: h ? h.note : named ? "Your choice — check it is halal (look for the green 清真 sign)." : A.halalTip }));
       if (!h) r.notes.push(`Halal options in ${A.name}: ${A.halal.slice(0, 3).map((x) => x.n).join(" · ")}.`);
       r.summary = `${word} ${hhmm(s)}–${hhmm(e)} on day ${i + 1}`;
     } else if (cmd.action === "free") {
@@ -2456,6 +2462,7 @@ Request: ${txt.trim()}`;
         <h4>Best area to stay</h4><p><b>${esc(c.stay.area)}.</b> ${esc(c.stay.why)}</p>
         <h4>${bookedHotel(c) ? "Your hotel" : "Hotels"}</h4><div class="hotels">${hotels}</div>
         ${guidePanel(c)}
+        ${state.saved && state.saved[id] ? `<h4>Your lists</h4>${Object.keys(state.saved[id]).map((ln) => `<p><b>${esc(ln)}:</b> ${state.saved[id][ln].map(esc).join(" · ")}</p>`).join("")}` : ""}
         <p class="hint">Book on Trip.com, Booking.com or directly. In the mainland, a small number of hotels still cannot register foreign guests — Trip.com listings show this, and the hotel will register your passport with the police for you.</p>
         <h4>Top-rated things to do</h4><ul>${c.places.filter((p) => p.r >= 2).sort((a, b) => b.r - a.r).map((p) => `<li><b>${esc(p.n)}</b> <span style="color:var(--gold)">${"★".repeat(p.r)}</span> — ${esc(p.d.split(". ")[0].replace(/\.$/, ""))}. <span class="hint">${esc(p.h)} · ${esc(p.c)}</span></li>`).join("")}</ul>
         <h4>Halal food</h4><ul>${halal}</ul><p>${esc(c.halalTip)}</p>
@@ -3889,41 +3896,184 @@ ${pv}
     return P;
   }
 
+  // Correct near-miss spellings of known places ("Tiannamen" → "tiananmen", "Nui jie" → "niujie", "Tai Ko li" → "taikoo li")
+  function lev(a, b) {
+    if (Math.abs(a.length - b.length) > 3) return 9;
+    const d = []; for (let i = 0; i <= a.length; i++) d[i] = [i];
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  const FIX_SKIP = { street: 1, garden: 1, gardens: 1, temple: 1, square: 1, mountain: 1, mountains: 1, market: 1, tower: 1, towers: 1, river: 1, cruise: 1, night: 1, park: 1, palace: 1, museum: 1, town: 1, road: 1, city: 1, food: 1, halal: 1, cafe: 1, lunch: 1, dinner: 1, morning: 1, evening: 1, afternoon: 1, great: 1, giant: 1, ancient: 1, central: 1, shanghai: 1, beijing: 1, chengdu: 1 };
+  function fixSpelling(line, cityId, loose) {
+    const fixed = fixWords(line, cityId);
+    if (loose || fixed === line) return fixed;
+    const ids = cityId ? [cityId] : Object.keys(CITIES);
+    const after = bestPlace(norm(fixed), ids), before = bestPlace(norm(line), ids);
+    return after && (!before || before.p.id !== after.p.id) ? fixed : line;
+  }
+  function fixWords(line, cityId) {
+    const ids = cityId ? [cityId] : Object.keys(CITIES);
+    const words = {};
+    ids.forEach((id) => { const c = CITIES[id];
+      c.places.concat(c.halal).forEach((p) => {
+        const full = norm(String(p.n).replace(/[(（][^)）]*[)）]/g, " "));
+        full.split(" ").forEach((w) => { if (w.length >= 5 && !FIX_SKIP[w] && !GENERIC.has(w)) words[w] = w; });
+        const h2 = norm(String(p.n).split(/[:(—–]/)[0]).split(" ").slice(0, 2);
+        if (h2.length === 2 && (h2[0].length <= 3 || h2[1].length <= 3)) words[h2.join("")] = h2.join(" "); // "yu garden" written "yuyu garden"
+      });
+      const multi = norm(String(c.name)); if (multi.length >= 5) words[multi.replace(/ /g, "")] = multi;
+    });
+    const list = Object.keys(words);
+    const toks = String(line).split(/(\s+)/);
+    const plainT = toks.filter((x, k) => k % 2 === 0);
+    const out = plainT.slice();
+    for (let i = 0; i < plainT.length; i++) {
+      for (let n = 3; n >= 1; n--) {
+        if (i + n > plainT.length) continue;
+        if (n > 1 && plainT.slice(i, i + n).some((x) => norm(x).length > 5)) continue;
+        const joined = norm(plainT.slice(i, i + n).join("")).replace(/ /g, "");
+        if (joined.length < 4 || FIX_SKIP[joined]) continue;
+        if (list.indexOf(joined) >= 0) { if (n > 1) { out[i] = words[joined]; for (let k = 1; k < n; k++) out[i + k] = ""; } i += n - 1; break; }
+        const tol = joined.length >= 9 ? 3 : joined.length >= 6 ? 2 : 1;
+        let hit = null, bestD = 9;
+        list.forEach((w) => { if (w[0] !== joined[0] || (joined.length >= 6 && w[1] !== joined[1])) return; const dd = lev(joined, w); if (dd <= tol && dd < bestD) { bestD = dd; hit = w; } });
+        if (hit) { out[i] = words[hit]; for (let k = 1; k < n; k++) out[i + k] = ""; i += n - 1; break; }
+      }
+    }
+    return out.filter((x) => x !== "").join(" ");
+  }
+  const NICK = [[/\bavatar (mountains?|park)\b/i, "National Forest Park (Avatar mountains)"], [/\b72 wonders? towers?\b/i, "Seventy-two Wonders Tower (Qilou)"], [/^(the )?bund\b(?! *\w)/i, "The Bund"], [/\bhuaqiang ?bei\b/i, "Huaqiangbei"]];
+  const PART_HEAD = /^(early morning|morning|afternoon|evening|evening\s*\/\s*night|night|late night|dinner|lunch|breakfast|brunch)\s*:?\s*$/i;
+  const PART_WORDS = { "early morning": "in the morning", morning: "in the morning", afternoon: "in the afternoon", evening: "in the evening", night: "in the evening", "late night": "in the evening", dinner: "for dinner", lunch: "for lunch", breakfast: "for breakfast", brunch: "for breakfast" };
+  const LIST_HEAD = /\b(cafes?|caf[ée]s?|coffee|bakeries|bakery|shopping|shops?|perfumes?|restaurants?|food list|eats|bars|souvenirs?|list)\b/i;
+
   function proposalFromText(text) {
-    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, source: "text" };
-    let day = null, maxDay = 0;
+    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, saved: {}, legs: [], source: "text" };
+    const rel = []; // activities written under a city heading with that city's own day numbers
+    const slotted = [], pendDays = {};
+    const relMax = {}, order = [];
+    let day = null, city = null, relDay = null, part = null, list = null, maxDay = 0;
     const cityWords = (s, cid) => s.replace(new RegExp(CITIES[cid].name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), " ").replace(CITIES[cid].zh, " ");
-    String(text).split(/\r?\n/).forEach((raw) => {
+    const cityAtStart = (s) => { const cid = cityIn(s); if (!cid) return null; const at = norm(s).indexOf(norm(CITIES[cid].name)); return at === 0 || s.indexOf(CITIES[cid].zh) === 0 ? cid : null; };
+    const lines = String(text).split(/\r?\n/);
+    lines.forEach((raw, ln) => {
+      if (/^\s*[-=_~*]{3,}\s*$/.test(raw)) return; // underline
       let line = raw.replace(/^\s*(?:[-*•·>#]+|\d+[.)])\s*/, "").replace(/\*\*/g, "").trim();
-      if (line.length < 2) return;
+      if (line.length < 2) { if (!line) { part = null; } return; }
       // Start date: "Start 20 Dec 2026", "Arriving 2026-12-20"
       if (/\b(start|starting|arriv\w*|begin\w*|trip dates?|dates?|from)\b/i.test(line) && !/^day\s*\d/i.test(line)) {
         const d = toIso(line);
         if (d) { P.start = P.start || d; return; }
       }
+      // Train or flight with times: "Train Zhangjiajie to Chengdu 08:00–11:58"
+      const lg = line.match(/^(train|bullet train|high[- ]speed train|flight|fly|plane|g\d+|d\d+)\b(.*)$/i);
+      if (lg) {
+        const ts = lg[2].match(/(\d{1,2}[:.]\d{2})\s*(?:-|–|—|→|to|until)\s*(\d{1,2}[:.]\d{2})/);
+        const cs = lg[2].split(/\s+(?:to|→|->)\s+|\s*→\s*/i);
+        if (ts && cs.length >= 2) {
+          const a = cityIn(cs[0]), b = cityIn(cs[1]);
+          if (a && b && a !== b) { P.legs.push({ from: a, to: b, mode: /fl|plane/i.test(lg[1]) ? "flight" : "train", dep: ts[1].replace(".", ":").padStart(5, "0"), arr: ts[2].replace(".", ":").padStart(5, "0") }); return; }
+        }
+      }
       // Route: "Beijing 3 nights", "Beijing – 3N", "3 nights in Beijing"
       let rn = line.match(/^(.{2,30}?)\s*[:\-–—,(]?\s*(\d{1,2})\s*(?:nights?|n)\b\)?\.?$/i), nm = null, n = 0;
       if (rn) { nm = rn[1]; n = +rn[2]; } else { rn = line.match(/^(\d{1,2})\s*nights?\s+(?:in\s+|at\s+)?(.{2,30}?)\.?$/i); if (rn) { nm = rn[2]; n = +rn[1]; } }
       if (nm) { const cid = cityIn(nm); if (cid && norm(cityWords(nm, cid)).length < 4) { P.route.push({ city: cid, nights: Math.max(1, n) }); return; } }
-      // "Day 3 – Xi'an: Terracotta Army" starts a day; the rest of the line is an activity
+      // A city heading on its own ("Shanghai:", "Shenzen:") starts that city's own days
+      const bare = line.replace(/[:：\s]+$/, "");
+      const hc = cityIn(fixSpelling(bare, null, true)) || cityIn(bare);
+      if (hc && norm(cityWords(fixSpelling(bare, null, true), hc)).length < 3 && bare.length <= 24) {
+        city = hc; day = null; relDay = null; part = null; list = null;
+        if (order.indexOf(hc) < 0) order.push(hc);
+        return;
+      }
+      // Lists: "Cafe list:", "Cafes:", "Shopping :", "Perfumes" (or a heading underlined with dashes)
+      const underlined = lines[ln + 1] && /^\s*[-=_]{3,}\s*$/.test(lines[ln + 1]);
+      const bareList = /^(my\s+)?(cafes|caf[ée]s|coffee shops|bakeries|shopping|shops|perfumes?|restaurants|food|eats|souvenirs|bars)(\s+list)?$/i.test(line) || /^[a-z ]{0,20}\blist$/i.test(line);
+      const isHeading = /:\s*$/.test(line) || underlined || (!list && bareList) || (list && bareList);
+      if (isHeading && !/^day\s*\d/i.test(line) && !PART_HEAD.test(line) && (LIST_HEAD.test(line) || underlined)) {
+        list = line.replace(/[:\s]+$/, ""); part = null;
+        const lc = cityIn(fixSpelling(list, null, true));
+        if (lc && !city) city = lc;
+        return;
+      }
+      // "Day 3 – Xi'an: Terracotta Army", "Day1:", "Day 2"
       const dh = line.match(/^day\s*(\d{1,2})\b\s*[:.\-–—)]?\s*(.*)$/i);
       if (dh) {
-        day = +dh[1]; maxDay = Math.max(maxDay, day);
+        list = null; part = null;
         let rest = dh[2].trim();
-        const cid = cityIn(rest.split(/[:—–]/)[0]) || cityIn(rest);
-        if (cid) { P.dayCity[day] = cid; rest = cityWords(rest, cid); }
+        const cid = cityAtStart(rest);
+        if (cid) { rest = cityWords(rest, cid); }
+        if (city && !cid) { relDay = +dh[1]; relMax[city] = Math.max(relMax[city] || 0, relDay); day = null; }
+        else { day = +dh[1]; maxDay = Math.max(maxDay, day); relDay = null; if (cid) { P.dayCity[day] = cid; city = cid; } }
         rest = rest.replace(/\b(mon|tues?|wed|wednes|thu|thurs|fri|sat|satur|sun)(day)?\b\.?/ig, " ").replace(/\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?(?:\s+\d{4})?\b/ig, " ").replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
         rest = rest.replace(/^[\s:·\-–—,|()]+|[\s:·\-–—,|()]+$/g, "").replace(/\s{2,}/g, " ");
         if (norm(rest).length < 3) return;
         line = rest;
       }
-      line.split(/\s*(?:;|\s·\s|\s\|\s)\s*/).forEach((part) => {
-        if (norm(part).length < 3) return;
-        if (IMPLICIT.test(part)) { P.ignored.push((day != null ? `Day ${day}: ` : "") + part); return; }
-        if (day == null && !hasDayRef(part)) { P.ignored.push(part); return; }
-        P.lines.push(day != null && !/\bday\s*\d/i.test(part) ? `${part} on day ${day}` : part);
+      const ph = line.match(PART_HEAD);
+      if (ph) { part = PART_WORDS[ph[1].toLowerCase().replace(/\s*\/\s*night/, "")] || "in the evening"; list = null; return; }
+      if (list) { const lc = city || "any"; (P.saved[lc] = P.saved[lc] || {}); (P.saved[lc][list] = P.saved[lc][list] || []).push(line); return; }
+      line.split(/\s*(?:;|\s·\s|\s\|\s)\s*/).forEach((piece) => {
+        let s = piece.replace(/^(cafe|café|coffee)\s*:\s*/i, "Coffee at ").trim();
+        if (norm(s).length < 3) return;
+        const where = relDay != null ? `${CITIES[city].name} day ${relDay}` : day != null ? `Day ${day}` : "";
+        if (IMPLICIT.test(s) || /^check\s*-?in\b|^drop (off )?(the )?bags|^check in\s*\/\s*drop/i.test(s)) { P.ignored.push((where ? where + ": " : "") + s); return; }
+        s = fixSpelling(s, city);
+        NICK.forEach((nk) => { s = s.replace(nk[0], nk[1]); });
+        const timed = /\b(\d{1,2}(:\d{2})?\s*(am|pm)|\d{1,2}:\d{2}|morning|afternoon|evening|tonight|lunch|dinner|breakfast|brunch)\b/i.test(s);
+        let slot = null;
+        if (!timed) {
+          if (part === "for dinner") s = `Dinner at ${s}`; else if (part === "for lunch") s = `Lunch at ${s}`; else if (part === "for breakfast") s = `Breakfast at ${s}`;
+          else slot = part ? part.replace("in the ", "") : "day";
+        }
+        if (relDay != null || (city == null && day != null && !P.route.length)) { rel.push({ city, rel: relDay != null ? relDay : day, text: s, slot, head: city == null }); if (city == null) { pendDays[day] = 1; } return; }
+        if (day != null && slot) { slotted.push({ day, text: s, slot }); return; }
+        if (day == null && !hasDayRef(s)) { P.ignored.push(s); return; }
+        P.lines.push(day != null && !/\bday\s*\d/i.test(s) ? `${s} on day ${day}` : s);
       });
     });
+    // Days written before any city heading: the city is the one most of their places belong to
+    const pend = rel.filter((x) => x.head);
+    if (pend.length) {
+      const votes = {};
+      pend.forEach((x) => { const bp = bestPlace(norm(x.text), Object.keys(CITIES)); if (bp) votes[bp.cid] = (votes[bp.cid] || 0) + 1; });
+      const pc = Object.keys(votes).sort((m, n2) => votes[n2] - votes[m])[0];
+      if (pc) {
+        pend.forEach((x) => { x.city = pc; relMax[pc] = Math.max(relMax[pc] || 0, x.rel); });
+        if (order.indexOf(pc) < 0) order.unshift(pc);
+        Object.keys(P.saved).forEach((k) => { if (k === "any") { P.saved[pc] = Object.assign(P.saved[pc] || {}, P.saved.any); delete P.saved.any; } });
+      } else pend.forEach((x) => { P.lines.push(`${x.text} on day ${x.rel}`); });
+    }
+    // City-by-city days → one sequence: each city's Day 1 is the day you arrive there
+    if (order.length && rel.some((x) => x.city)) {
+      if (!P.route.length) {
+        P.route = order.filter((c) => relMax[c]).map((c) => ({ city: c, nights: relMax[c] }));
+      }
+      const base = {}; let off = 0;
+      P.route.forEach((r) => { if (base[r.city] == null) base[r.city] = off + 1; off += r.nights; });
+      rel.forEach((x) => {
+        if (!x.city) return;
+        const b = base[x.city];
+        if (b == null) { P.ignored.push(`${CITIES[x.city].name} day ${x.rel}: ${x.text}`); return; }
+        if (x.slot) slotted.push({ day: b + x.rel - 1, text: x.text, slot: x.slot, city: x.city });
+        else P.lines.push(`${x.text} on day ${b + x.rel - 1}`);
+      });
+    }
+    // Items sharing a part of the day share its time, in the order written
+    const WIN = { morning: [9 * 60, 12 * 60 + 30], afternoon: [13 * 60 + 30, 18 * 60], evening: [18 * 60 + 30, 22 * 60], day: [9 * 60, 17 * 60 + 30] };
+    const others = P.lines.slice(); P.lines = [];
+    const dinnerOn = (dn) => others.some((x) => /^dinner\b|\bdinner\b/i.test(x) && new RegExp("on day " + dn + "\\b").test(x));
+    const groups = {};
+    slotted.forEach((x) => { const k = x.day + "|" + x.slot; (groups[k] = groups[k] || []).push(x); });
+    Object.keys(groups).forEach((k) => {
+      const g = groups[k], w0 = WIN[g[0].slot] || WIN.day;
+      const w = g[0].slot === "evening" && dinnerOn(g[0].day) ? [19 * 60 + 30, 22 * 60] : w0;
+      const len = Math.max(45, Math.floor((w[1] - w[0]) / g.length / 5) * 5);
+      g.forEach((x, n) => { const st = w[0] + n * len; P.lines.push(`${x.text} on day ${x.day} from ${hhmm(st)} to ${hhmm(Math.min(st + len, 23 * 60 + 30))}`); });
+    });
+    P.lines = P.lines.concat(others);
     if (!P.route.length) P.route = routeFromDays(P.dayCity, maxDay);
     return P;
   }
@@ -3967,6 +4117,19 @@ ${pv}
       state.edits = {};
       done.push(`Route set to ${state.stops.map((s) => `${CITIES[s.city].name} (${s.nights} night${s.nights > 1 ? "s" : ""})`).join(" → ")} — ${state.days} days.`);
     } else if (P.route.length) done.push("Route unchanged — the file has the same cities and nights.");
+    (P.legs || []).forEach((l) => {
+      const k = state.stops.map((s) => s.city).indexOf(l.to);
+      const from = k > 0 ? state.stops[k - 1].city : null;
+      if (k > 0 && from === l.from) { state.stops[k].leg = { from, dep: l.dep, arr: l.arr, mode: l.mode }; done.push(`${l.mode === "flight" ? "Flight" : "Train"} ${CITIES[l.from].name} → ${CITIES[l.to].name} set to ${l.dep}–${l.arr}.`); }
+    });
+    const sv = P.saved || {}, svKeys = Object.keys(sv);
+    if (svKeys.length) {
+      state.saved = state.saved || {};
+      let n = 0;
+      svKeys.forEach((cid) => { const key = CITIES[cid] ? cid : "any"; state.saved[key] = state.saved[key] || {};
+        Object.keys(sv[cid]).forEach((ln) => { const cur = state.saved[key][ln] = state.saved[key][ln] || []; sv[cid][ln].forEach((x) => { if (cur.indexOf(x) < 0) { cur.push(x); n++; } }); }); });
+      if (n) done.push(`${n} saved place${n > 1 ? "s" : ""} added to your lists (${svKeys.map((c) => CITIES[c] ? CITIES[c].name : "general").join(", ")}) — see “Hotels & halal food”.`);
+    }
     if (P.start && P.start !== state.start) { state.start = P.start; done.push(`Start date set to ${fmtDate(new Date(P.start + "T00:00:00"))} ${P.start.slice(0, 4)}.`); }
     const have = reqLines();
     const add = P.lines.filter((x, k, a) => a.indexOf(x) === k && have.indexOf(x) < 0);
@@ -3993,13 +4156,26 @@ ${pv}
     importUndo = snap;
     showImportResult(fileName, done, rep, add.length, P.ignored || []);
   }
+  function openImportBox() {
+    let el = $("#importBox");
+    if (!el) { el = document.createElement("div"); el.id = "importBox"; el.className = "printhelp"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Load a plan"); document.body.appendChild(el); }
+    el.innerHTML = `<div class="printhelp-card"><div><b>Load a proposed plan</b>
+      <p class="hint">Choose a file — the planner's own Excel download (edited), a spreadsheet with Day / City / Time / Activity columns, or a text file — or paste your plan below.</p></div>
+      <div class="actions"><button type="button" class="btn print-btn" data-importfile>📂 Choose a file</button></div>
+      <label class="hint" for="importPaste">…or paste it here:</label>
+      <textarea id="importPaste" rows="9" style="width:100%;min-height:150px;resize:vertical;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;line-height:1.4" placeholder="Beijing:&#10;Day 1:&#10;Morning:&#10;Forbidden City&#10;Afternoon:&#10;Temple of Heaven&#10;&#10;Shanghai:&#10;Day 1:&#10;Yu Garden in the evening&#10;Cafes:&#10;Pain Chaud"></textarea>
+      <p class="hint">Understood: city headings with their own Day 1, Day 2…; Morning / Afternoon / Evening / Dinner headings; “Beijing 3 nights”; “Start 20 Dec 2026”; “Train Zhangjiajie to Chengdu 08:00–11:58”; and lists such as “Cafes:” or “Shopping:”, which are saved for that city. Each city's Day 1 is the day you arrive there.</p>
+      <div class="actions"><button type="button" class="btn print-btn" data-importpaste>Load pasted plan</button><button type="button" class="btn" data-importclose>Cancel</button></div></div>`;
+    el.hidden = false;
+    const ta = el.querySelector("#importPaste"); if (ta) ta.focus();
+  }
   function showImportResult(fileName, done, rep, nAdded, ignored) {
     let el = $("#importBox");
     if (!el) { el = document.createElement("div"); el.id = "importBox"; el.className = "printhelp"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Plan loaded"); document.body.appendChild(el); }
     const ok = rep.filter((x) => x.ok).length;
     el.innerHTML = `<div class="printhelp-card"><div><b>Loaded ${esc(fileName)}</b>
       ${done.length ? `<ul>${done.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-      ${nAdded ? `<p>${nAdded} line${nAdded > 1 ? "s" : ""} added to “Anything else?” (step 6): <b>${ok}</b> worked into the plan${rep.length - ok ? `, <b>${rep.length - ok}</b> need a closer look` : ""}.</p>${reportHTML(rep.slice(0, 40), true)}` : ""}
+      ${nAdded ? `<p>${nAdded} line${nAdded > 1 ? "s" : ""} added to “Anything else?” (step 6): <b>${ok}</b> worked into the plan${rep.length - ok ? `, <b>${rep.length - ok}</b> need a closer look` : ""}.</p>${reportHTML(rep.slice(0, 120), true)}` : ""}
       ${ignored.length ? `<p class="hint"><b>Not used</b> (arrival and departure are planned anyway; other lines need a day): ${esc(ignored.slice(0, 12).join(" · "))}${ignored.length > 12 ? " …" : ""}</p>` : ""}
       ${!done.length && !nAdded ? `<p>I couldn't find a plan in this file. Use the planner's own Excel download as a template, or a text file with lines like “Beijing 3 nights”, “Start 20 Dec 2026”, “Day 2: 9am Forbidden City”.</p>` : ""}</div>
       <div class="actions"><button type="button" class="btn print-btn" data-importclose>Keep these changes</button>${importUndo ? '<button type="button" class="btn" data-importundo>↶ Undo</button>' : ""}</div></div>`;
@@ -4043,7 +4219,13 @@ ${pv}
     } finally { importBusy = false; const inp = $("#planFile"); if (inp) inp.value = ""; }
   }
   document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-importplan]")) { const inp = $("#planFile"); if (inp) inp.click(); }
+    if (e.target.closest("[data-importplan]")) openImportBox();
+    if (e.target.closest("[data-importfile]")) { const inp = $("#planFile"); if (inp) inp.click(); }
+    if (e.target.closest("[data-importpaste]")) {
+      const ta = $("#importPaste"), txt = ta ? ta.value.trim() : "";
+      if (!txt) { toast("Paste your plan into the box first."); if (ta) ta.focus(); return; }
+      try { applyImport(proposalFromText(txt), "your pasted plan"); } catch (err) { toast("Couldn't read that plan — check the examples under the box."); }
+    }
     if (e.target.closest("[data-importclose]")) { const el = $("#importBox"); if (el) el.hidden = true; }
     if (e.target.closest("[data-importundo]") && importUndo) {
       state = Object.assign(structuredCloneSafe(DEFAULT), JSON.parse(importUndo));

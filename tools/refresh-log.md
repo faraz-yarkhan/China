@@ -2,6 +2,18 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-16 (later) — plan import understands free-form lists
+- Paste box in "Load a proposed plan" (no file needed).
+- Text reader: city headings with their own Day 1, Day 2… (each city's Day 1 = arrival day; nights = days listed);
+  a block before any city heading takes the city most of its places belong to; Morning / Afternoon / Evening /
+  Night / Dinner / Lunch headings; items sharing a heading share its time in order (evening starts after a requested
+  dinner); "Train X to Y 08:00–11:58" sets that leg; list headings ("Cafe list:", "Cafes:", "Shopping :", "Perfumes")
+  save that city's lists, shown under "Your lists" in Hotels & halal food; check-in / arrival / departure lines skipped.
+- Spelling fixes for near-miss place names (kept only when they produce a known place); nicknames "Avatar mountains"
+  (National Forest Park), "72 wonders towers" (Qilou), "Bund".
+- Name matcher: city names and everyday words (cruise, French, bakery, mall, coffee…) no longer match a place alone.
+- Meals at a place the planner doesn't know keep its name ("Lunch — Sultan Lebanese").
+
 ## 2026-12-16 — load a proposed plan from a file
 - New "📂 Load a proposed plan (Excel or text file)" button (form and itinerary summary). Reads .xlsx (ExcelJS),
   .csv/.tsv, .txt and .md:

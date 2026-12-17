@@ -1174,22 +1174,48 @@
   let editingDay = null;
   let lastPrintArgs = null;
 
+  /* Getting from the previous stop to each item, in timeline order (edited days included). The day starts at the
+     hotel (or wherever you check in); travel/flight items carry you themselves, so the item right after one has no hop. */
+  function dayHops(day, items) {
+    const city = day.city, H = hotelPoint(city);
+    let prev = day.kind === "full" || day.kind === "depart" ? H : null, prevMove = false, prevEnd = null;
+    return items.map((x) => {
+      let hop = null;
+      const move = x.k === "travel" || x.k === "flight";
+      if (x.ll && prev && !move && !prevMove) {
+        const to = (x.pid && findPlace(city, x.pid)) || { ll: x.ll, zh: x.zh };
+        const d = km(prev.ll, x.ll);
+        if (d >= 0.15) {
+          const g = getThere(prev, to, city);
+          const gap = prevEnd == null ? null : x.start - prevEnd;
+          hop = { mins: g.mins || 0, mode: g.mode, d, gap, short: gap != null && gap >= 0 && (g.mins || 0) > gap + 5 };
+        }
+      }
+      if (move) prev = x.ll ? { ll: x.ll } : /back to|return/i.test(x.title) ? H : null;
+      else if (x.ll) prev = (x.pid && findPlace(city, x.pid)) || (x.k === "hotel" ? H : { ll: x.ll });
+      prevMove = move && !x.ll;
+      prevEnd = Math.max(prevEnd || 0, x.end);
+      return hop;
+    });
+  }
+
   function timelineHTML(i) {
     const day = lastPlan.days[i], items = timelineFor(day, i), city = day.city;
     const slotPids = new Set(day.slots.filter((s) => s.type === "act").map((s) => s.p.id));
     const head = `<div class="tl-head"><h5>Your day, hour by hour</h5>${isEdited(day, i) ? '<span class="badge pick">edited by you</span>' : '<span class="hint">suggested — edit anything</span>'}
       ${editingDay === i ? "" : `<button type="button" class="btn small" data-tledit="${i}">✏️ Edit this day</button>`}</div>`;
     if (editingDay === i) return head + timelineEditor(i, items, city);
-    let prevEnd = null, prevLL = null;
-    const rows = items.map((x) => {
+    let prevEnd = null;
+    const hops = dayHops(day, items);
+    const rows = items.map((x, n) => {
       let pre = "";
       if (prevEnd != null && x.start - prevEnd >= 60) pre = `<li class="tl-gap">Free time · ${dur(x.start - prevEnd)}</li>`;
       const overlap = prevEnd != null && x.start < prevEnd - 1;
       const p = x.pid ? findPlace(city, x.pid) : null;
       const extra = p && !slotPids.has(p.id) ? `<div class="tl-more">${esc(firstSentence(p.d))} <span class="hint">${esc(p.h)} · ${esc(p.c)}${p.m ? " · Metro " + esc(p.m) : ""}</span>${mapLinks(p, city)}</div>` : "";
-      const hop = x.ll && prevLL && x.k !== "sight" && x.k !== "travel" && !x.ask ? (() => { const g = getThere({ ll: prevLL }, { ll: x.ll }, city); return g.mins ? ` <span class="hint">· ${esc(g.mode)} ~${g.mins} min</span>` : ""; })() : "";
+      const hp = hops[n];
+      const hop = hp ? ` <span class="hint">· ${distTxt(hp.d)} · ${esc(hp.mode)}${hp.mins ? " ~" + dur(hp.mins) : ""}</span>${hp.short ? ` <span class="badge pick">⚠ ${hp.gap ? "only " + hp.gap + " min" : "no time"} to get here</span>` : ""}` : "";
       prevEnd = Math.max(prevEnd || 0, x.end);
-      if (x.ll) prevLL = x.ll;
       return pre + `<li class="tl-item k-${x.k}${overlap ? " overlap" : ""}"><span class="tl-time">${hhmm(x.start)}${x.end > x.start ? "–" + hhmm(x.end) : ""}</span><span class="tl-icon" aria-hidden="true">${x.icon || TL_ICON[x.k] || "•"}</span>
         <span class="tl-body"><b>${esc(x.title)}</b>${x.why ? ` <span class="badge ${/pick/i.test(x.why) ? "pick" : /top/i.test(x.why) ? "top" : "rec"}">${esc(x.why)}</span>` : ""}${hop}${overlap ? ' <span class="badge pick">overlaps the previous item</span>' : ""}
         ${x.note ? `<span class="tl-note">${esc(x.note)}</span>` : ""}${extra}</span></li>`;
@@ -1214,7 +1240,7 @@
       </div>`).join("");
     const lastEnd = items.length ? Math.max.apply(null, items.map((x) => x.end)) : 9 * 60;
     return `<div class="tl-edit" data-day="${i}">
-      <p class="hint">Change times, rename or remove anything, or add your own. Items sort by start time. “Fix overlaps” moves anything that clashes to start after the item before it, keeping each item's length.</p>
+      <p class="hint">Change times, rename or remove anything, or add your own. Items sort by start time. “Fix overlaps” moves anything that clashes — or starts before you could get there — to after the item before it plus the travel time, keeping each item's length.</p>
       ${rows}
       <div class="tl-add">
         <b>Add to ${esc(city.name)} · ${day.date ? fmtDate(day.date) : "day " + (i + 1)}</b>
@@ -1228,7 +1254,7 @@
         <span class="pair"><label class="hint" for="tlAddEnd-${i}">to</label><input type="time" step="300" id="tlAddEnd-${i}" value=""></span>
         <button type="button" class="btn small" data-tladd="${i}">+ Add</button>
       </div>
-      <div class="actions"><button type="button" class="btn small" data-tlflow="${i}">↧ Fix overlaps</button><button type="button" class="btn small" data-tlreset="${i}">↺ Reset day</button><button type="button" class="btn small print-btn" data-tldone="${i}">✓ Done</button></div>
+      <div class="actions"><button type="button" class="btn small" data-tlflow="${i}">↧ Fix overlaps & travel time</button><button type="button" class="btn small" data-tlreset="${i}">↺ Reset day</button><button type="button" class="btn small print-btn" data-tldone="${i}">✓ Done</button></div>
     </div>`;
   }
 
@@ -1237,6 +1263,11 @@
     const el = document.getElementById("tl-" + i);
     if (el) el.innerHTML = timelineHTML(i);
     const day = lastPlan.days[i];
+    const th = document.querySelector(`#day-${i + 1} .day-title`);
+    if (th) th.innerHTML = esc(dayTitle(day, i)) + (KIND[day.kind] ? `<span class="kind">${KIND[day.kind]}</span>` : "");
+    const ps = $("#pane-stay");
+    if (ps) { const h2 = ps.querySelector("h2.print-only"); ps.innerHTML = (h2 ? h2.outerHTML : "") + stayHTML(state.stops.map((s) => s.city)); }
+    if (lmap && lastPlan && lmapDay != null) drawStreetMap(lmapDay);
     const pids = new Set(timelineFor(day, i).map((x) => x.pid).filter(Boolean));
     document.querySelectorAll(`#day-${i + 1} .slot[data-pid]`).forEach((sl) => (sl.hidden = !pids.has(sl.dataset.pid)));
     const g = $("#glanceBox");
@@ -1245,6 +1276,17 @@
     addAUD(el);
   }
 
+  // Link an item you typed to a known sight or halal place in the city, so it gets a distance and a map pin
+  function linkItem(it, city) {
+    if (["sight", "custom", "cafe", "shop", "meal"].indexOf(it.k) < 0) return it;
+    const bp = bestPlace(norm(it.title), [city.id]);
+    if (bp && it.k !== "meal") { it.pid = bp.p.id; it.ll = bp.p.ll; if (it.k === "custom") it.k = "sight"; return it; }
+    const bh = bestHalal(norm(it.title), city);
+    if (bh && bh.h.ll) { delete it.pid; it.ll = bh.h.ll; return it; }
+    if (bp) { it.ll = bp.p.ll; return it; }
+    delete it.pid; delete it.ll;
+    return it;
+  }
   function editTimeline(e) {
     const t = e.target;
     const row = t.closest(".tl-row");
@@ -1259,9 +1301,9 @@
         if (f === "start") { it.start = m; it.end = m + Math.max(len, 0); } // moving the start moves the whole item
         else it.end = Math.max(m, it.start);
       } else it[f] = t.value;
-      if (f === "title") delete it.why;
+      if (f === "title") { delete it.why; linkItem(it, lastPlan.days[i].city); }
       saveTimeline(i, items);
-      if (f === "start" || f === "end") refreshDay(i);
+      if (f === "start" || f === "end" || f === "title") refreshDay(i);
       else { const g = $("#glanceBox"); if (g) g.innerHTML = glanceHTML(lastPlan); if (lastPrintArgs) buildPrintView(lastPlan, lastPrintArgs); }
       return true;
     }
@@ -1280,7 +1322,9 @@
     if (b.dataset.tlflow != null) {
       // keep the order, each item's length and any gaps you left; just push overlapping items later
       let tt = null;
-      items.sort((a, b) => a.start - b.start || a.end - b.end).forEach((x) => { const len = x.end - x.start; if (tt != null && x.start < tt && x.k !== "flight") x.start = tt; x.end = x.start + len; tt = Math.max(tt || 0, x.end); });
+      items.sort((a, b) => a.start - b.start || a.end - b.end);
+      const hops = dayHops(day, items);
+      items.forEach((x, n) => { const len = x.end - x.start, need = tt == null ? null : tt + (hops[n] ? hops[n].mins : 0); if (need != null && x.start < need && x.k !== "flight") x.start = r5(need + 2); x.end = x.start + len; tt = Math.max(tt || 0, x.end); });
     }
     if (b.dataset.tlreset != null) {
       delete state.edits[dayKey(day, i)]; state.asks = (state.asks || []).filter((a) => a.key !== dayKey(day, i)); persist(); renderAskHistory(); refreshDay(i); toast("Day reset to the suggested plan."); return true;
@@ -1300,7 +1344,8 @@
         const k = what.split(":")[1];
         const lens = { cafe: 30, meal: 60, shop: 60, rest: 60, custom: 60 };
         const names = { cafe: "Coffee or tea break", meal: "Meal", shop: "Shopping", rest: "Rest / free time", custom: "My plan" };
-        it = { k, title: name || names[k], start, end: start + lens[k], note: name && k !== "custom" ? "" : "" };
+        it = { k, title: name || names[k], start, end: start + lens[k], note: "" };
+        if (name) linkItem(it, city);
       }
       const endIn = toMin($("#tlAddEnd-" + i).value);
       if (endIn != null && endIn > start) it.end = endIn;
@@ -1779,7 +1824,7 @@
       const h = cmd.halal != null ? A.halal[cmd.halal] : null;
       const word = cmd.meal === "breakfast" ? "Breakfast" : cmd.meal === "lunch" ? "Lunch" : "Dinner";
       const named = cmd.where || "";
-      r.items.push(make({ k: "meal", title: named ? word + " — " + named : h ? word + " — " + h.n : word + " (halal)", start: s, end: e, ll: h ? h.ll : null, note: h && named ? `Halal option nearby: ${h.n} — ${h.note}` : h ? h.note : named ? "Your choice — check it is halal (look for the green 清真 sign)." : A.halalTip }));
+      r.items.push(make({ k: "meal", title: named ? word + " — " + named : h ? word + " — " + h.n : word + " (halal)", start: s, end: e, ll: h && !named ? h.ll : null, note: h && named ? `Halal option nearby: ${h.n} — ${h.note}` : h ? h.note : named ? "Your choice — check it is halal (look for the green 清真 sign)." : A.halalTip }));
       if (!h) r.notes.push(`Halal options in ${A.name}: ${A.halal.slice(0, 3).map((x) => x.n).join(" · ")}.`);
       r.summary = `${word} ${hhmm(s)}–${hhmm(e)} on day ${i + 1}`;
     } else if (cmd.action === "free") {
@@ -3267,10 +3312,14 @@ Request: ${txt.trim()}`;
     } else {
       const d = lastPlan.days[+which], color = DAY_COLORS[+which % DAY_COLORS.length];
       const hotel = stayLL(d.city);
-      const acts = d.slots.filter((s) => s.type === "act");
-      L.polyline([hotel].concat(acts.map((s) => s.p.ll), d.kind === "depart" ? [] : [hotel]), { color, weight: 4, opacity: 0.8 }).addTo(lmapLayer);
+      // the day's own timeline (your edits included), in time order: every item with a location
+      const items = timelineFor(d, +which).filter((x) => x.ll && x.k !== "flight");
+      const stops = items.filter((x) => x.k !== "hotel" && x.k !== "travel");
+      const path = (d.kind === "full" || d.kind === "depart" ? [hotel] : []).concat(items.map((x) => x.ll));
+      if (d.kind !== "depart" && path.length && km(path[path.length - 1], hotel) > 0.15) path.push(hotel);
+      if (path.length > 1) L.polyline(path, { color, weight: 4, opacity: 0.8 }).addTo(lmapLayer);
       pin(hotel, "#17202B", "H", `${userHotel(d.city) ? "Your hotel" : "Hotel area"}: ${esc(stayName(d.city))}`, true);
-      acts.forEach((s, k) => pin(s.p.ll, color, String(k + 1), `${SLOT[s.part].label}: ${esc(s.p.n)}`));
+      stops.forEach((x, k) => pin(x.ll, x.k === "meal" || x.k === "breakfast" ? "#1D7556" : color, String(k + 1), `${hhmm(x.start)} ${esc(x.title)}`));
       if (d.slots.some((s) => s.type === "travel")) {
         const t = d.slots.find((s) => s.type === "travel");
         pts.push(t.from.stay.ll);
@@ -4437,7 +4486,8 @@ ${pv}
     let bs = bf ? bf.start : 7 * 60 + 45, be = bf ? bf.end : 8 * 60 + 30;
     if (firstGo != null && be > firstGo - 5) { be = firstGo - 10; bs = be - 35; }
     if (myBf || !bf || (bf && (bf.start !== bs || bf.end !== be))) pre.push(`${myBf ? myBf.text : firstGo != null && firstGo < 8 * 60 ? "Quick breakfast (hotel or Seven-Eleven)" : "Breakfast"} on day ${dn} from ${hhmm(bs)} to ${hhmm(be)}`);
-    const halalNear = (ll, avoid) => { const e = eatNear(city, ll || H.ll, 4).located.filter((h) => h.d < 6); const h = e.filter((x) => !avoid[x.n])[0] || e[0]; return h ? h.n : null; };
+    // nearest halal place; a different one from the last meal only if it's barely further (within ~1.5 km)
+    const halalNear = (ll, avoid) => { const e = eatNear(city, ll || H.ll, 4).located.filter((h) => h.d < 6); if (!e.length) return null; const h = e.filter((x) => !avoid[x.n] && x.d <= e[0].d + 1.5)[0] || e[0]; return h; };
 
     function run(fDay, skip, fEve) {
       const out = [], used = {}, msgs = [];
@@ -4453,9 +4503,16 @@ ${pv}
           mine.slice(1).forEach((x) => put(x.text, r5(t + 10), 60));
           return;
         }
-        const at = r5(Math.max(t + 10, which === "lunch" ? 12 * 60 : 18 * 60));
+        const word = which === "lunch" ? "Lunch" : "Dinner";
+        let at = r5(Math.max(t + 10, which === "lunch" ? 12 * 60 : 18 * 60));
+        if (mine.length) at = r5(Math.max(at, t + 20)); // your own place: allow time to get there
         if (mine.length) put(mine.length > 1 ? `${which === "lunch" ? "Lunch" : "Dinner"} at ${mine.map((x) => x.text.replace(/^(lunch|dinner)( at| in)?\s*/i, "")).join(" or ")}` : /\b(lunch|dinner|supper)\b/i.test(mine[0].text) ? mine[0].text : `${which === "lunch" ? "Lunch" : "Dinner"} at ${mine[0].text}`, r5(Math.max(t + 10, at)), Math.round(60 * Math.max(fDay, 0.75)));
-        else { const h = halalNear(prev.ll, ate); if (h) ate[h] = 1; put(h ? `${which === "lunch" ? "Lunch" : "Dinner"} at ${h}` : `Halal ${which}`, at, Math.round(60 * Math.max(fDay, 0.75))); }
+        else {
+          const h = halalNear(prev.ll, ate);
+          if (h) { ate[h.n] = 1; at = r5(Math.max(at, t + Math.max(10, getThere(prev, h, city).mins || 10))); }
+          put(h ? `${word} at ${h.n}` : `Halal ${which}`, at, Math.round(60 * Math.max(fDay, 0.75)));
+          if (h) prev = h;
+        }
       };
       rest.forEach((x) => {
         if (skip[x.text]) return;
@@ -4489,9 +4546,10 @@ ${pv}
           len = Math.max(30, Math.round(len * f));
         }
         let st = r5(Math.max(t + go, FLOOR[x.slot] || 0));
-        if (!ateL && st >= 12 * 60 && t >= 11 * 60 && t < 15 * 60) { meal("lunch"); st = r5(Math.max(t + go, FLOOR[x.slot] || 0)); }
+        const goFrom = () => (p && !far ? Math.max(5, getThere(prev, p, city).mins || 10) : go);
+        if (!ateL && st >= 12 * 60 && t >= 11 * 60 && t < 15 * 60) { meal("lunch"); go = goFrom(); st = r5(Math.max(t + go, FLOOR[x.slot] || 0)); }
         if (!ateL && t >= 15 * 60) ateL = true;
-        if (!ateD && st >= 18 * 60 + 15 && t >= 17 * 60 && t < 21 * 60) { meal("dinner"); st = r5(Math.max(t + go, FLOOR[x.slot] || 0)); }
+        if (!ateD && st >= 18 * 60 + 15 && t >= 17 * 60 && t < 21 * 60) { meal("dinner"); go = goFrom(); st = r5(Math.max(t + go, FLOOR[x.slot] || 0)); }
         put(x.text, st, len);
         if (len >= 180) longSpan = { s: st, e: st + len, n: p ? p.n.split(/[:(]/)[0].trim() : x.text };
         prev = far ? H : p ? p : prev;

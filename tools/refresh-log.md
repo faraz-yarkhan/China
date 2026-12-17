@@ -2,6 +2,16 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-17 — manual day edits recalculate travel, headings and maps
+- Every item with a location now shows distance and travel time from the previous stop (sights included), and a
+  "⚠ only N min to get here" badge when the gap is shorter than the trip (`dayHops`).
+- "Fix overlaps & travel time" pushes items to start after the previous one *plus* the trip, keeping lengths.
+- Items you type or rename are linked to a known sight or halal place in that city (coordinates, distance, pin).
+- After an edit, the day heading, the Hotels-tab distance tables ("on your plan: day N") and the open map refresh
+  at once. The day map now draws your actual timeline in order (hotel → stops → hotel), meals in green.
+- Import layout: travel time before meals; a different halal place only if it's barely further; your own named
+  meal place (unknown location) no longer borrows the halal suggestion's location.
+
 ## 2026-12-17 — load a plan from an HTML file
 - "Load a plan" accepts .html/.htm files (and HTML pasted into the box):
   - an offline copy saved from the planner restores the whole plan exactly (route, hotels, flights, train times,

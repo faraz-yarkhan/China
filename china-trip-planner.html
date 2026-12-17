@@ -2669,7 +2669,9 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
     return { types, words, pace: s.pace, fullTotal: 0 };
   }
 
+  let ownNow = false; // building a day the traveller planned themselves: no sights picked for them
   function pick(ctx, slot, prev, o = {}) {
+    if (ownNow) return [null, null];
     const { city, used, sel, prefs, dow } = ctx;
     const pool = city.places.filter((p) => {
       if (used.has(p.id)) return false;
@@ -2730,12 +2732,16 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
       for (let k = 0; k < ctx.nights; k++) {
         const kind = si === 0 && k === 0 ? "arrival" : k === 0 ? "transfer" : "full";
         const legFrom = si > 0 ? stopCtx[si - 1].id : arriveId;
+        ownNow = (s.ownDays || []).indexOf(dayIdx + 1) >= 0;
         days.push(makeDay(ctx, kind, dateFor(dayIdx), si > 0 ? stopCtx[si - 1] : null, arriveId, k === 0 ? legTimesFor(s.stops[si], legFrom) : null));
+        days[days.length - 1].own = ownNow; ownNow = false;
         dayIdx++;
       }
     });
     const last = stopCtx[stopCtx.length - 1];
+    ownNow = (s.ownDays || []).indexOf(dayIdx + 1) >= 0;
     days.push(makeDay(last, "depart", dateFor(dayIdx), null, departId));
+    days[days.length - 1].own = ownNow; ownNow = false;
 
     const F = s.flights || {};
     const inT = toMin(F.inTime), outT = toMin(F.outTime);
@@ -2807,7 +2813,7 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
       const lt = legTimes || {};
       const dep = toMin(lt.dep);
       let arr = toMin(lt.arr);
-      const extra = { part: dep == null ? "m" : partAt(dep), dep, arr };
+      const extra = { part: dep == null ? "m" : partAt(dep), dep, arr, est: !!lt.est };
       if (dep != null) {
         const leave = dep - legLead(prevCtx.id, ctx.id);
         extra.leaveBy = leave;
@@ -2873,6 +2879,7 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
     }
 
     const hadFull = day.slots.some((x) => x.part === "full");
+    if (ownNow) { day.back = null; return day; } // the traveller's own day: their items fill it (laid out on import)
     if (!hadFull && free.e) {
       const restDay = kind === "full" && ctx.prefs.pace === "relaxed" && ctx.prefs.fullTotal % 2 === 0;
       if (restDay) {
@@ -3167,7 +3174,7 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
     return `<div class="row legrow"><span class="hint lbl">Getting here from ${esc(CITIES[fromId].name)}:</span>
       ${modeSelect("legmode-" + i, fromId, st.city, lt.mode, `data-act="legmode" data-i="${i}" data-from="${fromId}"`)}
       <span class="pair"><label class="hint" for="legdep-${i}">leaves</label><input type="time" id="legdep-${i}" data-act="legdep" data-i="${i}" data-from="${fromId}" value="${esc(lt.dep || "")}"></span>
-      <span class="pair"><label class="hint" for="legarr-${i}">arrives</label><input type="time" id="legarr-${i}" data-act="legarr" data-i="${i}" data-from="${fromId}" value="${esc(lt.arr || "")}"></span></div>`;
+      <span class="pair"><label class="hint" for="legarr-${i}">arrives</label><input type="time" id="legarr-${i}" data-act="legarr" data-i="${i}" data-from="${fromId}" value="${esc(lt.arr || "")}"></span>${lt.est ? '<span class="hint">⏱ estimated early start so your plan fits — replace with your booked times</span>' : ""}</div>`;
   }
   // Last leg, when you fly home from a city that isn't your last stop
   function renderOutLeg() {
@@ -3291,6 +3298,7 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
         const st = state.stops[+t.dataset.i];
         if (!st.leg || st.leg.from !== t.dataset.from) st.leg = { from: t.dataset.from };
         st.leg[t.dataset.act === "legdep" ? "dep" : t.dataset.act === "legarr" ? "arr" : "mode"] = t.value;
+        if (t.dataset.act !== "legmode") delete st.leg.est;
         persist(); return;
       }
       if (t.dataset.act === "outlegmode") { state.outLeg = { from: t.dataset.from, mode: t.value }; persist(); return; }
@@ -3422,15 +3430,28 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
   }
 
   const KIND = { arrival: "Arrival", transfer: "Travel day", full: "", depart: "Departure" };
-  function dayTitle(day) {
-    const acts = day.slots.filter((s) => s.type === "act").map((s) => s.p.n.split(/[:(]/)[0].trim());
-    if (day.kind === "arrival" && day.flyIn !== day.cityId) return `Land in ${CITIES[day.flyIn].name}, on to ${day.city.name}` + (acts.length ? ` · ${acts[0]}` : "");
-    if (day.kind === "arrival") return `Arrive in ${day.city.name}` + (acts.length ? ` · ${acts[0]}` : "");
-    if (day.kind === "transfer") return `To ${day.city.name}` + (acts.length ? ` · ${acts.join(" & ")}` : "");
-    if (day.kind === "depart" && day.flyOut !== day.cityId) return `${day.city.name} → ${CITIES[day.flyOut].name}, then fly home`;
-    if (day.kind === "depart") return `Last morning in ${day.city.name}, then home`;
-    return acts.join(" · ") || `${day.city.name} at your own pace`;
+  // The day's heading: what is actually on its timeline (the traveller's own items and edits included)
+  const TITLE_SKIP = /^(free time|coffee or tea break|easy evening|rest|back to|travel to|check (in|out)|collect your|at the airport|after dark: watch)/i;
+  function dayActs(day, i) {
+    if (i == null || !lastPlanDays(day, i)) return day.slots.filter((s) => s.type === "act").map((s) => s.p.n.split(/[:(]/)[0].trim());
+    const seen = {};
+    return timelineFor(day, i).filter((x) => (x.k === "sight" || x.k === "custom" || x.k === "shop" || (x.k === "cafe" && x.title !== "Coffee or tea break") || (x.k === "meal" && /^(Your choice|Halal option nearby)/.test(x.note || ""))) && !TITLE_SKIP.test(x.title))
+      .map((x) => String(x.title).replace(/^(lunch|dinner|coffee) at /i, "").replace(/^(dinner|lunch|breakfast) — /i, "").split(/ or /)[0].replace(/ and halal (food|good|options?)( nearby)?$/i, "").replace(/\s+halal options?$/i, "").split(/ [–—(:] | \(|: /)[0].trim())
+      .filter((t) => t && !seen[t.toLowerCase()] && (seen[t.toLowerCase()] = 1));
   }
+  const lastPlanDays = (day, i) => lastPlan && lastPlan.days && lastPlan.days[i] === day;
+  function dayTitle(day, i) {
+    let acts = dayActs(day, i);
+    const more = acts.length > 5 ? ` +${acts.length - 5} more` : "";
+    acts = acts.slice(0, 5);
+    if (day.kind === "arrival" && day.flyIn !== day.cityId) return `Land in ${CITIES[day.flyIn].name}, on to ${day.city.name}` + (acts.length ? ` · ${acts[0]}` : "");
+    if (day.kind === "arrival") return `Arrive in ${day.city.name}` + (acts.length ? ` · ${acts.join(" · ")}${more}` : "");
+    if (day.kind === "transfer") return `To ${day.city.name}` + (acts.length ? ` · ${acts.join(" · ")}${more}` : "");
+    if (day.kind === "depart" && day.flyOut !== day.cityId) return `${day.city.name} → ${CITIES[day.flyOut].name}, then fly home`;
+    if (day.kind === "depart") return `Last morning in ${day.city.name}` + (acts.length ? ` · ${acts.join(" · ")}` : "") + ", then home";
+    return (acts.join(" · ") + more) || `${day.city.name} at your own pace`;
+  }
+
 
   /* ---------- the day's timeline: timed, balanced, and editable by the traveller ---------- */
   const TL_ICON = { breakfast: "🍳", sight: "📍", meal: "🍽", cafe: "☕", shop: "🛍", travel: "🚄", flight: "✈", hotel: "🏨", rest: "🛌", free: "🌙", prayer: "🕌", custom: "✳️" };
@@ -3461,7 +3482,7 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
     const dinner = (eat) => {
       if (ateDinner) return;
       const ds = r5(Math.max(t || 18 * 60 + 30, 18 * 60 + 15));
-      if (t != null && ds - t >= 75) push({ k: "shop", title: "Free time — shopping or a stroll nearby", start: r5(t + 10), end: r5(ds - 15), note: "Or head back to the hotel to rest before dinner." });
+      if (t != null && ds - t >= 75 && !day.own) push({ k: "shop", title: "Free time — shopping or a stroll nearby", start: r5(t + 10), end: r5(ds - 15), note: "Or head back to the hotel to rest before dinner." });
       const e = firstEat(eat);
       push({ k: "meal", title: e ? "Dinner — " + e.n : "Dinner (halal)", start: ds, end: ds + 60, note: e ? e.note : city.halalTip, ll: e && e.ll });
       t = ds + 60; ateDinner = true;
@@ -3530,7 +3551,7 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
           push({ k: "meal", title: e ? "Lunch — " + e.n : "Lunch (halal)", start: ls, end: ls + 60, note: e ? e.note : "Look for a 清真 noodle shop nearby.", ll: e && e.ll });
           t = ls + 60;
         }
-        if (s.part === "e" && t <= 17 * 60) { push({ k: "cafe", title: "Coffee or tea break", start: r5(t + 10), end: r5(t + 40), note: cafeTip(city) }); t = r5(t + 40); }
+        if (s.part === "e" && t <= 17 * 60 && !day.own) { push({ k: "cafe", title: "Coffee or tea break", start: r5(t + 10), end: r5(t + 40), note: cafeTip(city) }); t = r5(t + 40); }
         return;
       }
       if (s.type === "rest") { const st = r5(Math.max(t || 14 * 60, 13 * 60 + 30)); push({ k: "rest", title: "Free time & rest", start: st, end: st + 150, note: "Nap, pray, do laundry or revisit somewhere you liked." }); t = st + 150; return; }
@@ -3741,11 +3762,11 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
     if (h > 23 || min > 59) return null;
     if (ap === "p" && h < 12) h += 12;
     if (ap === "a" && h === 12) h = 0;
-    return { m: h * 60 + min, ap, bare: !ap && !m[2] };
+    return { m: h * 60 + min, ap, bare: !ap && !m[2], pad: /^0\d$/.test(m[1]) };
   }
   // A bare hour like "5" or "10" means the afternoon/evening unless it's 8–11
   const settle = (c, other) => {
-    if (!c || c.ap || c.m >= 12 * 60) return c;
+    if (!c || c.ap || c.pad || c.m >= 12 * 60) return c; // "06:15" written with a leading zero is the morning
     if (other && other.ap === "p" && c.m + 720 < other.m + (other.m < 12 * 60 ? 720 : 0)) return Object.assign({}, c, { m: c.m + 720 });
     if (c.m < 8 * 60) return Object.assign({}, c, { m: c.m + 720 });
     return c;
@@ -3903,13 +3924,22 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
       cmd.title = raw.replace(/^(please\s+)?(remove|delete|cancel|drop|skip|take out|get rid of)\s+/i, "").replace(/\b(on|from)\b.*$/i, "").trim();
       return cmd;
     }
+    // "Dinner at Donglaishun … Wangfujing": a named halal restaurant wins over the sight its name mentions
+    if (cmd.meal && here && !destC) { const bh0 = bestHalal(t, CITIES[here]); if (bh0 && /\b(at|in)\b/.test(t)) { cmd.action = "meal"; cmd.halal = bh0.k;
+      const wm = raw.match(/\b(?:breakfast|brunch|lunch|dinner|supper)\s+(?:at|in|@)\s+(.+)$/i);
+      if (wm) { const w = wm[1].replace(/\s+(?:on day|on \d|at \d|from \d|around \d|in the (?:morning|afternoon|evening))\b.*$/i, "").trim(); if (w && norm(CITIES[here].halal[bh0.k].n).indexOf(norm(w).slice(0, 10)) < 0) cmd.where = w.charAt(0).toUpperCase() + w.slice(1); }
+      return cmd; } }
     if (bp) { cmd.pid = bp.p.id; cmd.city = bp.cid; }
     else if (destC) cmd.city = destC.id;
     if (cmd.city && cmd.city !== here) cmd.action = "outing";
     else if (cmd.pid) cmd.action = "place";
     else if (here) {
       const bh = bestHalal(t, CITIES[here]);
-      if (bh && (cmd.meal || /\b(eat|food|restaurant|halal|noodle|meal)\b/.test(t))) { cmd.action = "meal"; cmd.halal = bh.k; cmd.meal = cmd.meal || "dinner"; }
+      if (bh && (cmd.meal || /\b(eat|food|restaurant|halal|noodle|meal)\b/.test(t))) {
+        cmd.action = "meal"; cmd.halal = bh.k; cmd.meal = cmd.meal || "dinner";
+        const wm = raw.match(/\b(?:breakfast|brunch|lunch|dinner|supper)\s+(?:at|in|@)\s+(.+)$/i);
+        if (wm) { const w = wm[1].replace(/\s+(?:on day|on \d|at \d|from \d|around \d|in the (?:morning|afternoon|evening))\b.*$/i, "").trim(); if (w && norm(CITIES[here].halal[bh.k].n).indexOf(norm(w).slice(0, 10)) < 0) cmd.where = w.charAt(0).toUpperCase() + w.slice(1); }
+      }
       else if (cmd.meal) {
         cmd.action = "meal";
         const wm = raw.match(/\b(?:breakfast|brunch|lunch|dinner|supper)\s+(?:at|in|@)\s+(.+)$/i);
@@ -4176,8 +4206,8 @@ const MAP_GEO = { w: 1000, h: 734, lon0: 72, lat1: 54.5, cos: 0.819152, k: 19.07
     } else if (cmd.action === "meal") {
       const h = cmd.halal != null ? A.halal[cmd.halal] : null;
       const word = cmd.meal === "breakfast" ? "Breakfast" : cmd.meal === "lunch" ? "Lunch" : "Dinner";
-      const named = !h && cmd.where ? cmd.where : "";
-      r.items.push(make({ k: "meal", title: h ? word + " — " + h.n : named ? word + " — " + named : word + " (halal)", start: s, end: e, ll: h ? h.ll : null, note: h ? h.note : named ? "Your choice — check it is halal (look for the green 清真 sign)." : A.halalTip }));
+      const named = cmd.where || "";
+      r.items.push(make({ k: "meal", title: named ? word + " — " + named : h ? word + " — " + h.n : word + " (halal)", start: s, end: e, ll: h ? h.ll : null, note: h && named ? `Halal option nearby: ${h.n} — ${h.note}` : h ? h.note : named ? "Your choice — check it is halal (look for the green 清真 sign)." : A.halalTip }));
       if (!h) r.notes.push(`Halal options in ${A.name}: ${A.halal.slice(0, 3).map((x) => x.n).join(" · ")}.`);
       r.summary = `${word} ${hhmm(s)}–${hhmm(e)} on day ${i + 1}`;
     } else if (cmd.action === "free") {
@@ -4861,7 +4891,7 @@ Request: ${txt.trim()}`;
       }
       html += `<article class="day" id="day-${i + 1}">
         <div class="day-num"><div class="stamp">${i + 1}</div><small>Day ${i + 1}${day.date ? "<br>" + fmtDate(day.date) : ""}</small></div>
-        <div class="day-body"><h4 class="day-title">${esc(dayTitle(day))}${KIND[day.kind] ? `<span class="kind">${KIND[day.kind]}</span>` : ""}</h4>
+        <div class="day-body"><h4 class="day-title">${esc(dayTitle(day, i))}${KIND[day.kind] ? `<span class="kind">${KIND[day.kind]}</span>` : ""}</h4>
           ${wxLine(day)}
           <div class="tl" id="tl-${i}">${timelineHTML(i)}</div>
           <h5 class="details-h">Details, directions & halal food</h5>
@@ -5731,7 +5761,7 @@ Request: ${txt.trim()}`;
       <p class="pv-meta">${esc(refreshLine())}</p>
       <ul class="pv-notes">${c.notes.filter((n) => n[1] !== "Example").map(([, t, h]) => `<li><b>${t}:</b> ${plain(h)}</li>`).join("")}</ul>
       <table class="pv-tbl"><thead><tr><th>Day</th><th>City</th><th>Plan</th></tr></thead><tbody>
-      ${plan.days.map((d, i) => `<tr><td>${i + 1}${d.date ? "<br>" + fmtDate(d.date) : ""}</td><td>${esc(d.city.name)}</td><td>${esc(dayTitle(d))}</td></tr>`).join("")}
+      ${plan.days.map((d, i) => `<tr><td>${i + 1}${d.date ? "<br>" + fmtDate(d.date) : ""}</td><td>${esc(d.city.name)}</td><td>${esc(dayTitle(d, i))}</td></tr>`).join("")}
       </tbody></table>`);
 
     // 1b. Route map
@@ -5745,7 +5775,7 @@ Request: ${txt.trim()}`;
       const firstInCity = d.kind === "arrival" || d.kind === "transfer";
       const hotel = d.city.hotels.find((h) => h.booked) || d.city.hotels.find((h) => h.tier === state.budget) || d.city.hotels[0] || { n: "a hotel near " + d.city.stay.area };
       pages.push(`${head(`Day ${i + 1} · ${esc(d.city.name)} <span class="han">${d.city.zh}</span>`, (d.date ? fmtDate(d.date) + " · " : "") + (KIND[d.kind] || "Sightseeing"))}
-        <p class="pv-sub">${esc(dayTitle(d))}</p>
+        <p class="pv-sub">${esc(dayTitle(d, i))}</p>
         ${d.date ? `<p class="pv-meta">🌤 ${esc(wxPlain(d))}</p>` : ""}
         ${firstInCity ? `<p class="pv-stay"><b>Stay:</b> ${userHotel(d.city) ? esc(stayName(d.city)) + " (your hotel)" : esc(d.city.stay.area) + " — e.g. " + esc(hotel.n)}. <b>Halal near hotel:</b> ${esc(eatNear(d.city, stayLL(d.city), 2).located.map((h) => h.n).join("; ") || d.city.halalTip)}</p>` : ""}
         <table class="pv-tl"><tbody>${timelineFor(d, i).map((x) => `<tr class="k-${x.k}"><td class="pv-t">${hhmm(x.start)}${x.end > x.start ? "–" + hhmm(x.end) : ""}</td><td>${x.icon || TL_ICON[x.k] || ""} <b>${esc(x.title)}</b>${x.note ? ` <span class="pv-meta">— ${esc(x.note)}</span>` : ""}</td></tr>`).join("")}</tbody></table>
@@ -6053,7 +6083,7 @@ ${pv}
     plan.days.forEach((d, i) => {
       const row = ws.getRow(r++);
       const wx = d.date && wxData(d) ? (() => { const x = wxData(d); return `${x.w.src === "forecast" ? "" : "~"}${deg(x.w.hi)} / ${deg(x.w.lo)}`; })() : "";
-      row.values = [i + 1, d.date ? xlDate(d.date) : "", `${d.city.name} ${d.city.zh}`, xlText(dayTitle(d)) + (KIND[d.kind] ? `\n${KIND[d.kind].toUpperCase()}` : ""), i === plan.days.length - 1 ? "✈ Home" : "🛏 " + stayName(d.city), wx];
+      row.values = [i + 1, d.date ? xlDate(d.date) : "", `${d.city.name} ${d.city.zh}`, xlText(dayTitle(d, i)) + (KIND[d.kind] ? `\n${KIND[d.kind].toUpperCase()}` : ""), i === plan.days.length - 1 ? "✈ Home" : "🛏 " + stayName(d.city), wx];
       row.eachCell({ includeEmpty: true }, (cl, n) => { if (n > 6) return; cl.font = xlFont({ size: 10 }); cl.alignment = { wrapText: true, vertical: "top" }; cl.border = xlLine; });
       const stamp = row.getCell(1);
       stamp.font = xlFont({ size: 13, bold: true, color: { argb: XL.seal } }); stamp.alignment = { horizontal: "center", vertical: "middle" };
@@ -6120,7 +6150,7 @@ ${pv}
       ws.mergeCells(r, 2, r, 9);
       head.getCell(2).value = { richText: [
         { text: `${d.date ? fmtDate(d.date) + " · " : ""}${d.city.name} ${d.city.zh} — `, font: xlFont({ size: 11, bold: true, color: { argb: XL.muted } }) },
-        { text: xlText(dayTitle(d)), font: xlFont({ size: 13, bold: true }) },
+        { text: xlText(dayTitle(d, i)), font: xlFont({ size: 13, bold: true }) },
         { text: KIND[d.kind] ? "   " + KIND[d.kind].toUpperCase() : "", font: xlFont({ size: 9, bold: true, color: { argb: XL.gold } }) }] };
       head.getCell(2).fill = xlFill(XL.paper); head.getCell(2).alignment = { vertical: "middle", wrapText: true };
       head.getCell(2).border = { top: { style: "medium", color: { argb: XL.seal } } };
@@ -6642,8 +6672,21 @@ ${pv}
   const PART_WORDS = { "early morning": "in the morning", morning: "in the morning", afternoon: "in the afternoon", evening: "in the evening", night: "in the evening", "late night": "in the evening", dinner: "for dinner", lunch: "for lunch", breakfast: "for breakfast", brunch: "for breakfast" };
   const LIST_HEAD = /\b(cafes?|caf[ée]s?|coffee|bakeries|bakery|shopping|shops?|perfumes?|restaurants?|food list|eats|bars|souvenirs?|list)\b/i;
 
+  // Part of the day a line belongs to when it has no heading: "lunch at …" → lunch, "evening coffee" → evening
+  function mealSlot(t) {
+    if (/\b(breakfast|brunch)\b/i.test(t)) return "breakfast";
+    if (/\blunch\b/i.test(t)) return "lunch";
+    if (/\b(dinner|supper)\b/i.test(t)) return "dinner";
+    if (/\bmorning\b/i.test(t)) return "morning";
+    if (/\bafternoon\b/i.test(t)) return "afternoon";
+    if (/\b(evening|tonight|night)\b/i.test(t)) return "evening";
+    return "day";
+  }
   function proposalFromText(text) {
-    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, saved: {}, legs: [], source: "text" };
+    const P = { route: [], dayCity: {}, start: "", days: {}, lines: [], ignored: [], dayFrom: {}, saved: {}, legs: [], source: "text", own: {}, checkin: {} };
+    let seqN = 0;
+    const CLOCK = /\b(\d{1,2})[:.](\d{2})\b|\b(\d{1,2})\s*(am|pm)\b/i;
+    const clockMin = (t) => { const m = String(t).match(CLOCK); if (!m) return null; if (m[1] != null) return +m[1] * 60 + +m[2]; let h = +m[3] % 12; if (/pm/i.test(m[4])) h += 12; return h * 60; };
     const rel = []; // activities written under a city heading with that city's own day numbers
     const slotted = [], pendDays = {};
     const relMax = {}, order = [];
@@ -6713,6 +6756,9 @@ ${pv}
         let s = piece.replace(/^(cafe|café|coffee)\s*:\s*/i, "Coffee at ").trim();
         if (norm(s).length < 3) return;
         const where = relDay != null ? `${CITIES[city].name} day ${relDay}` : day != null ? `Day ${day}` : "";
+        if (/^check\s*-?\s*in\b/i.test(s) && clockMin(s) != null) {
+          if (relDay != null) rel.push({ city, rel: relDay, checkin: clockMin(s), head: city == null }); else if (day != null) P.checkin[day] = clockMin(s);
+        }
         if (IMPLICIT.test(s) || /^check\s*-?in\b|^drop (off )?(the )?bags|^check in\s*\/\s*drop/i.test(s)) { P.ignored.push((where ? where + ": " : "") + s); return; }
         s = fixSpelling(s, city);
         NICK.forEach((nk) => { s = s.replace(nk[0], nk[1]); });
@@ -6722,8 +6768,9 @@ ${pv}
           if (part === "for dinner") s = `Dinner at ${s}`; else if (part === "for lunch") s = `Lunch at ${s}`; else if (part === "for breakfast") s = `Breakfast at ${s}`;
           else slot = part ? part.replace("in the ", "") : "day";
         }
-        if (relDay != null || (city == null && day != null && !P.route.length)) { rel.push({ city, rel: relDay != null ? relDay : day, text: s, slot, head: city == null }); if (city == null) { pendDays[day] = 1; } return; }
-        if (day != null && slot) { slotted.push({ day, text: s, slot }); return; }
+        if (relDay != null || (city == null && day != null && !P.route.length)) { rel.push({ city, rel: relDay != null ? relDay : day, text: s, slot, head: city == null, seq: seqN++ }); if (city == null) { pendDays[day] = 1; } return; }
+        if (day != null && slot) { slotted.push({ day, text: s, slot, seq: seqN++ }); return; }
+        if (day != null && clockMin(s) == null && !/\bday\s*\d/i.test(s)) { slotted.push({ day, text: s, slot: mealSlot(s), seq: seqN++ }); return; }
         if (day == null && !hasDayRef(s)) { P.ignored.push(s); return; }
         P.lines.push(day != null && !/\bday\s*\d/i.test(s) ? `${s} on day ${day}` : s);
       });
@@ -6735,10 +6782,10 @@ ${pv}
       pend.forEach((x) => { const bp = bestPlace(norm(x.text), Object.keys(CITIES)); if (bp) votes[bp.cid] = (votes[bp.cid] || 0) + 1; });
       const pc = Object.keys(votes).sort((m, n2) => votes[n2] - votes[m])[0];
       if (pc) {
-        pend.forEach((x) => { x.city = pc; relMax[pc] = Math.max(relMax[pc] || 0, x.rel); });
+        pend.forEach((x) => { x.city = pc; if (x.checkin == null) relMax[pc] = Math.max(relMax[pc] || 0, x.rel); });
         if (order.indexOf(pc) < 0) order.unshift(pc);
         Object.keys(P.saved).forEach((k) => { if (k === "any") { P.saved[pc] = Object.assign(P.saved[pc] || {}, P.saved.any); delete P.saved.any; } });
-      } else pend.forEach((x) => { P.lines.push(`${x.text} on day ${x.rel}`); });
+      } else pend.forEach((x) => { if (x.text) P.lines.push(`${x.text} on day ${x.rel}`); });
     }
     // City-by-city days → one sequence: each city's Day 1 is the day you arrive there
     if (order.length && rel.some((x) => x.city)) {
@@ -6750,23 +6797,16 @@ ${pv}
       rel.forEach((x) => {
         if (!x.city) return;
         const b = base[x.city];
-        if (b == null) { P.ignored.push(`${CITIES[x.city].name} day ${x.rel}: ${x.text}`); return; }
-        if (x.slot) slotted.push({ day: b + x.rel - 1, text: x.text, slot: x.slot, city: x.city });
+        if (b == null) { if (x.text) P.ignored.push(`${CITIES[x.city].name} day ${x.rel}: ${x.text}`); return; }
+        if (x.checkin != null) { P.checkin[b + x.rel - 1] = x.checkin; return; }
+        if (x.slot) slotted.push({ day: b + x.rel - 1, text: x.text, slot: x.slot, city: x.city, seq: x.seq });
+        else if (clockMin(x.text) == null) slotted.push({ day: b + x.rel - 1, text: x.text, slot: mealSlot(x.text), city: x.city, seq: x.seq });
         else P.lines.push(`${x.text} on day ${b + x.rel - 1}`);
       });
     }
-    // Items sharing a part of the day share its time, in the order written
-    const WIN = { morning: [9 * 60, 12 * 60 + 30], afternoon: [13 * 60 + 30, 18 * 60], evening: [18 * 60 + 30, 22 * 60], day: [9 * 60, 17 * 60 + 30] };
+    // The traveller's own days, in the order written: laid out with real times once the route is set (applyImport)
     const others = P.lines.slice(); P.lines = [];
-    const dinnerOn = (dn) => others.some((x) => /^dinner\b|\bdinner\b/i.test(x) && new RegExp("on day " + dn + "\\b").test(x));
-    const groups = {};
-    slotted.forEach((x) => { const k = x.day + "|" + x.slot; (groups[k] = groups[k] || []).push(x); });
-    Object.keys(groups).forEach((k) => {
-      const g = groups[k], w0 = WIN[g[0].slot] || WIN.day;
-      const w = g[0].slot === "evening" && dinnerOn(g[0].day) ? [19 * 60 + 30, 22 * 60] : w0;
-      const len = Math.max(45, Math.floor((w[1] - w[0]) / g.length / 5) * 5);
-      g.forEach((x, n) => { const st = w[0] + n * len; P.lines.push(`${x.text} on day ${x.day} from ${hhmm(st)} to ${hhmm(Math.min(st + len, 23 * 60 + 30))}`); });
-    });
+    slotted.sort((a, b) => a.seq - b.seq).forEach((x) => { (P.own[x.day] = P.own[x.day] || []).push({ text: x.text, slot: x.slot }); });
     P.lines = P.lines.concat(others);
     if (!P.route.length) P.route = routeFromDays(P.dayCity, maxDay);
     return P;
@@ -6798,6 +6838,115 @@ ${pv}
     return it;
   }
 
+  /* Lay out a day the traveller wrote themselves: their items in their order, with real visit lengths and the time
+     to get between them, around the day's fixed steps (breakfast, check-out, train/flight, check-in). Lunch and
+     dinner go in when the day reaches them (the traveller's own, else a halal place nearby). Returns request lines. */
+  function layoutOwnDay(d, i, own, notes) {
+    own = own.map((x) => ({ text: String(x.text).replace(/\b7[- ]?eleven\b/gi, "Seven-Eleven"), slot: x.slot }));
+    const city = d.city, H = hotelPoint(city), dn = i + 1;
+    const tl = timelineFor(d, i);
+    const fixed = tl.filter((x) => (x.k === "breakfast" || x.k === "travel" || x.k === "flight" || x.k === "hotel") && !/^(back to|arrive, check in and rest)/i.test(x.title));
+    let t0 = 9 * 60;
+    fixed.forEach((x) => { if (x.start < 16 * 60 && x.k !== "breakfast") t0 = Math.max(t0, x.end + 10); });
+    const leaveAt = fixed.filter((x) => x.start >= 16 * 60 && (x.k === "travel" || x.k === "flight" || /airport/i.test(x.title))).map((x) => x.start).sort((a, b) => a - b)[0];
+    const LAST = Math.min(leaveAt != null ? leaveAt - 10 : 24 * 60, 23 * 60);
+    const FLOOR = { morning: 9 * 60, afternoon: 13 * 60, evening: 18 * 60, day: 0 };
+    const isMeal = (x) => x.slot === "lunch" || x.slot === "dinner" || /\b(lunch|dinner|supper)\b/i.test(x.text) || (/\bhalal (food|good|options?|restaurants?|eats?)\b/i.test(x.text) && !bestPlace(norm(x.text), [city.id]));
+    const items = own.filter((x) => x.slot !== "breakfast");
+    const lunches = items.filter((x) => isMeal(x) && (x.slot === "lunch" || /\blunch\b/i.test(x.text)));
+    const dinners = items.filter((x) => isMeal(x) && lunches.indexOf(x) < 0);
+    const RANK = { morning: 0, day: 1, afternoon: 1, evening: 2 };
+    const rest = items.filter((x) => !isMeal(x)).map((x, k) => ({ x, k })).sort((a, b) => (RANK[a.x.slot] || 1) - (RANK[b.x.slot] || 1) || a.k - b.k).map((o) => o.x);
+    // breakfast: the traveller's own words, else the usual — and before an early departure
+    const pre = [];
+    const firstGo = fixed.filter((x) => x.k !== "breakfast" && x.start < 12 * 60).map((x) => x.start).sort((a, b) => a - b)[0];
+    const bf = fixed.find((x) => x.k === "breakfast");
+    const myBf = own.filter((x) => x.slot === "breakfast")[0];
+    let bs = bf ? bf.start : 7 * 60 + 45, be = bf ? bf.end : 8 * 60 + 30;
+    if (firstGo != null && be > firstGo - 5) { be = firstGo - 10; bs = be - 35; }
+    if (myBf || !bf || (bf && (bf.start !== bs || bf.end !== be))) pre.push(`${myBf ? myBf.text : firstGo != null && firstGo < 8 * 60 ? "Quick breakfast (hotel or Seven-Eleven)" : "Breakfast"} on day ${dn} from ${hhmm(bs)} to ${hhmm(be)}`);
+    const halalNear = (ll, avoid) => { const e = eatNear(city, ll || H.ll, 4).located.filter((h) => h.d < 6); const h = e.filter((x) => !avoid[x.n])[0] || e[0]; return h ? h.n : null; };
+
+    function run(fDay, skip, fEve) {
+      const out = [], used = {}, msgs = [];
+      let t = t0, prev = H, ateL = false, ateD = false, longSpan = null;
+      const ate = {};
+      const put = (text, st, len) => { out.push({ text, st, en: st + len }); t = st + len; };
+      const meal = (which) => {
+        const mine = which === "lunch" ? lunches : dinners;
+        if (which === "lunch" ? ateL : ateD) return;
+        if (which === "lunch") ateL = true; else ateD = true;
+        if (longSpan && longSpan.s <= (which === "lunch" ? 12 * 60 : 18 * 60 + 30) && longSpan.e >= (which === "lunch" ? 13 * 60 + 30 : 19 * 60 + 30)) {
+          msgs.push(`Day ${dn}: ${which} falls inside your ${longSpan.n} visit — ${mine.length ? "“" + mine[0].text + "” is" : "eat"} there (bring halal snacks).`);
+          mine.slice(1).forEach((x) => put(x.text, r5(t + 10), 60));
+          return;
+        }
+        const at = r5(Math.max(t + 10, which === "lunch" ? 12 * 60 : 18 * 60));
+        if (mine.length) put(mine.length > 1 ? `${which === "lunch" ? "Lunch" : "Dinner"} at ${mine.map((x) => x.text.replace(/^(lunch|dinner)( at| in)?\s*/i, "")).join(" or ")}` : /\b(lunch|dinner|supper)\b/i.test(mine[0].text) ? mine[0].text : `${which === "lunch" ? "Lunch" : "Dinner"} at ${mine[0].text}`, r5(Math.max(t + 10, at)), Math.round(60 * Math.max(fDay, 0.75)));
+        else { const h = halalNear(prev.ll, ate); if (h) ate[h] = 1; put(h ? `${which === "lunch" ? "Lunch" : "Dinner"} at ${h}` : `Halal ${which}`, at, Math.round(60 * Math.max(fDay, 0.75))); }
+      };
+      rest.forEach((x) => {
+        if (skip[x.text]) return;
+        const other = cityIn(x.text);
+        if (other && other !== city.id && CITIES[other]) {
+          if (used["c:" + other]) return; used["c:" + other] = 1;
+          const words = items.filter((y) => cityIn(y.text) === other).map((y) => y.text);
+          if (!ateD && t >= 16 * 60 + 30 && !words.some((w) => /dinner/i.test(w))) meal("dinner");
+          const st = r5(Math.max(t + 10, FLOOR[x.slot] || 0));
+          const txt = words.filter((w) => !/^(take )?(the )?(high-speed )?train to\b/i.test(w))[0] || words[0];
+          const en = Math.max(st + 4 * 60, 22 * 60 + 30);
+          out.push({ text: txt, st, en }); t = en; prev = H;
+          dinners.forEach((y) => { if (cityIn(y.text) === other) ateD = true; });
+          return;
+        }
+        const f = x.slot === "evening" ? Math.min(fDay, fEve) : fDay;
+        const bp = bestPlace(norm(x.text), [city.id]);
+        const p = bp ? bp.p : null;
+        if (p && used[p.id]) { msgs.push(`Day ${dn}: “${x.text}” is part of ${p.n}, already on the day.`); return; }
+        if (p) used[p.id] = 1;
+        let go, len, far = false;
+        if (p) {
+          go = Math.max(5, getThere(prev, p, city).mins || 10);
+          len = Math.round(Math.min(Math.max(hoursOf(p.h), 0.5), 5) * 60 * f);
+          len = Math.max(p.r >= 3 ? 60 : 30, len);
+          far = !!(p.x && km(H.ll, p.ll) > 12);
+          if (far) { const g2 = getThere(H, p, city).mins || go; if (/incl\.? travel/i.test(p.h)) len = Math.max(120, len - 2 * g2); len = g2 + Math.max(90, len) + g2; go = 10; }
+        } else {
+          go = 20;
+          len = /\b(coffee|cafe|café|bakery|tea|dessert)\b/i.test(x.text) ? 45 : /\b(mall|shopping|market|street|road|town)\b/i.test(x.text) ? 90 : /\b(burger|restaurant|food|eat|sultan|kebab)\b/i.test(x.text) ? 60 : 75;
+          len = Math.max(30, Math.round(len * f));
+        }
+        let st = r5(Math.max(t + go, FLOOR[x.slot] || 0));
+        if (!ateL && st >= 12 * 60 && t >= 11 * 60 && t < 15 * 60) { meal("lunch"); st = r5(Math.max(t + go, FLOOR[x.slot] || 0)); }
+        if (!ateL && t >= 15 * 60) ateL = true;
+        if (!ateD && st >= 18 * 60 + 15 && t >= 17 * 60 && t < 21 * 60) { meal("dinner"); st = r5(Math.max(t + go, FLOOR[x.slot] || 0)); }
+        put(x.text, st, len);
+        if (len >= 180) longSpan = { s: st, e: st + len, n: p ? p.n.split(/[:(]/)[0].trim() : x.text };
+        prev = far ? H : p ? p : prev;
+      });
+      if (!ateL && lunches.length) meal("lunch");
+      if (!ateD && t <= 21 * 60 + 30) meal("dinner");
+      return { out, t, msgs };
+    }
+    // Shorten visits a little, then leave out daytime items, until the day ends by 23:00 (or before you must leave)
+    const skip = {};
+    let R = null;
+    const tries = [[1, 1], [1, 0.85], [1, 0.7], [1, 0.55], [0.85, 0.55], [0.7, 0.55], [0.55, 0.55]];
+    for (let k = 0; k < tries.length; k++) { R = run(tries[k][0], skip, tries[k][1]); if (R.t <= LAST) break; }
+    const dropped = [];
+    while (R.t > LAST) {
+      const cand = rest.filter((x) => !skip[x.text] && x.slot !== "evening");
+      const victim = cand[cand.length - 1] || rest.filter((x) => !skip[x.text]).slice(-1)[0];
+      if (!victim) break;
+      skip[victim.text] = 1; dropped.push(victim.text);
+      R = run(0.55, skip, 0.55);
+    }
+    R.msgs.forEach((m) => notes.push(m));
+    if (dropped.length) notes.push(`Day ${dn} is too full to fit everything after you ${d.kind === "transfer" ? "arrive" : "start"}: left out ${dropped.reverse().map((x) => "“" + x + "”").join(", ")} — add ${dropped.length > 1 ? "them" : "it"} to another day, or start earlier.`);
+    else if (R.out.length && R.t > 22 * 60 + 30) notes.push(`Day ${dn} is a very full day (until about ${hhmm(R.t)}); visits were shortened to fit.`);
+    return pre.concat(R.out.map((x) => `${x.text} on day ${dn} from ${hhmm(x.st)} to ${hhmm(Math.min(x.en, 23 * 60 + 55))}`));
+  }
+
   function applyImport(P, fileName) {
     readForm();
     const snap = JSON.stringify(state);
@@ -6808,7 +6957,7 @@ ${pv}
       state.stops = P.route.map((r) => Object.assign({ places: [] }, structuredCloneSafe(old.filter((x) => x.city === r.city)[0] || {}), { city: r.city, nights: Math.max(1, Math.min(30, r.nights)) }));
       state.days = Math.max(2, Math.min(45, state.stops.reduce((a, s) => a + s.nights, 0) + 1));
       state.arrive = ""; state.depart = ""; state.keepOrder = true;
-      state.edits = {};
+      state.edits = {}; state.ownDays = [];
       done.push(`Route set to ${state.stops.map((s) => `${CITIES[s.city].name} (${s.nights} night${s.nights > 1 ? "s" : ""})`).join(" → ")} — ${state.days} days.`);
     } else if (P.route.length) done.push("Route unchanged — the file has the same cities and nights.");
     (P.legs || []).forEach((l) => {
@@ -6825,10 +6974,42 @@ ${pv}
       if (n) done.push(`${n} saved place${n > 1 ? "s" : ""} added to your lists (${svKeys.map((c) => CITIES[c] ? CITIES[c].name : "general").join(", ")}) — see “Hotels & halal food”.`);
     }
     if (P.start && P.start !== state.start) { state.start = P.start; done.push(`Start date set to ${fmtDate(new Date(P.start + "T00:00:00"))} ${P.start.slice(0, 4)}.`); }
+    const ownDays = Object.keys(P.own || {}).map(Number).filter((n) => n >= 1 && n <= state.days);
+    if (ownDays.length) {
+      state.ownDays = ownDays;
+      const was = reqLines(), keep = was.filter((l) => { const m = l.match(/\bon day (\d+)\b/i); return !(m && ownDays.indexOf(+m[1]) >= 0); });
+      if (keep.length < was.length) done.push(`${was.length - keep.length} earlier line${was.length - keep.length > 1 ? "s" : ""} for those days replaced by this plan.`);
+      state.requests = keep.join("\n");
+      done.push(`Days ${ownDays.join(", ")} are built from your plan only — the planner adds just breakfast, travel, check-in and halal meals where you didn't name one.`);
+    }
     const have = reqLines();
     const add = P.lines.filter((x, k, a) => a.indexOf(x) === k && have.indexOf(x) < 0);
     if (add.length) state.requests = (String(state.requests || "").trim() ? String(state.requests).trim() + "\n" : "") + add.join("\n");
     persist(); renderForm(); generate(false);
+    if (ownDays.length) {
+      // Travel days you planned activities on: assume an early train/flight (or the check-in time you wrote)
+      let firstDay = 0;
+      state.stops.forEach((st, si) => {
+        const dIdx = firstDay; firstDay += st.nights;
+        if (si === 0 || ownDays.indexOf(dIdx + 1) < 0) return;
+        const fromId = state.stops[si - 1].city;
+        if (st.leg && st.leg.from === fromId && (st.leg.dep || st.leg.arr) && !st.leg.est) return; // booked times win
+        const own = P.own[dIdx + 1] || [], ci = (P.checkin || {})[dIdx + 1];
+        if (ci == null && !own.some((x) => x.slot !== "evening" && x.slot !== "dinner")) return;
+        const mode = legMode(fromId, st.city), e = modeEstimate(mode, fromId, st.city), ride = e.door - e.lead - 40;
+        const dep = r5(ci != null ? Math.max(5 * 60 + 30 + e.lead, ci - 20 - ride) : 7 * 60 + e.lead);
+        st.leg = Object.assign({}, st.leg && st.leg.from === fromId ? { mode: st.leg.mode } : {}, { from: fromId, dep: hhmm(dep), arr: hhmm(dep + ride), est: true });
+        done.push(`${MODE[mode].label} ${CITIES[fromId].name} → ${CITIES[st.city].name}: assumed ${hhmm(dep)}–${hhmm(dep + ride)}${ci != null ? ` to check in at ${hhmm(ci)} as you wrote` : " (an early start, so your plan for that day fits)"} — put your booked times on the ${CITIES[st.city].name} card.`);
+      });
+      persist(); renderForm(); generate(false);
+      const notes = [], lines = [];
+      ownDays.forEach((dn) => { const d = lastPlan.days[dn - 1]; if (d) layoutOwnDay(d, dn - 1, P.own[dn], notes).forEach((l) => lines.push(l)); });
+      const cur = reqLines();
+      lines.forEach((l) => { if (cur.indexOf(l) < 0 && add.indexOf(l) < 0) add.push(l); });
+      state.requests = cur.concat(lines.filter((l) => cur.indexOf(l) < 0)).join("\n");
+      notes.forEach((n) => done.push(n));
+      persist(); renderForm(); generate(false);
+    }
     // Days given with times are set exactly as in the file
     let placed = 0, nDays = 0;
     const skipped = [];
@@ -7115,7 +7296,7 @@ ${pv}
     L.push(state.stops.map((s) => `${CITIES[s.city].name} (${s.nights}N)`).join(" → "));
     L.push("");
     lastPlan.days.forEach((d, i) => {
-      L.push(`DAY ${i + 1}${d.date ? " — " + fmtDate(d.date) : ""} · ${d.city.name} · ${dayTitle(d)}`);
+      L.push(`DAY ${i + 1}${d.date ? " — " + fmtDate(d.date) : ""} · ${d.city.name} · ${dayTitle(d, i)}`);
       if (d.date) L.push("  Weather — " + wxPlain(d));
       timelineFor(d, i).forEach((x) => L.push(`  ${hhmm(x.start)}${x.end > x.start ? "–" + hhmm(x.end) : ""}  ${x.title}${x.note ? " — " + x.note : ""}`));
       L.push("  Details:");

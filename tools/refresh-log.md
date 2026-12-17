@@ -2,6 +2,21 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-17 — the itinerary is built around a pasted plan; headings match the day
+- Day headings now come from the day's actual timeline (your own items, edits and imports), not from the
+  planner's original picks — on screen, print/PDF, Excel and the text summary.
+- Pasting a day-by-day plan now makes those days *yours*: the planner picks no extra sights or fillers there
+  (`state.ownDays`), keeps only breakfast, check-out, train/flight, check-in, and adds a halal lunch/dinner
+  (nearest to where you are, a different one each meal) only where you didn't name one.
+- Your items are laid out in your order (morning → afternoon → evening) with real visit lengths and travel time
+  between them; far sights get travel there and back; a town like Furong becomes one outing (last train checked).
+  Over-full days are shortened (evening first) and, if still too full, the last daytime items are left out and
+  named in the report.
+- Travel days with plans: an early estimated train/flight (leave the hotel ~07:00), or one timed to the check-in you
+  wrote ("Checkin at hotel 12:30"); marked as estimated on the city card. Booked times you entered always win.
+- Parser fixes: "06:15" is the morning; "7-Eleven" isn't read as a time; "Dinner at <halal place> … Wangfujing"
+  stays a meal; your own meal wording ("Food street near Tianfu…") is kept as the title.
+
 ## 2026-12-17 — airport ↔ hotel distance and DiDi time
 - data.js: `AIRPORT_INFO` / `CITY_AIRPORTS` — every airport the cities use, with OpenStreetMap coordinates (main
   airport first; Daxing, Hongqiao and Shuangliu as alternatives).

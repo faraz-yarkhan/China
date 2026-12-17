@@ -1309,8 +1309,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <button type="button" class="btn print-btn" data-xlsx>📊 Download itinerary as Excel</button>
     <button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards to show drivers & staff (PDF)</button>
     <button type="button" class="btn" data-save>⬇ Save offline copy (iPhone &amp; Android)</button>
-    <button type="button" class="btn" data-importplan>📂 Load a proposed plan (Excel or text file)</button>
-    <input type="file" id="planFile" accept=".xlsx,.csv,.tsv,.txt,.md,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <button type="button" class="btn" data-importplan>📂 Load a proposed plan (Excel, HTML or text file)</button>
+    <input type="file" id="planFile" accept=".xlsx,.csv,.tsv,.txt,.md,.html,.htm,text/html,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   </form>
 
   <section class="out" id="out" aria-live="polite"></section>
@@ -4872,7 +4872,7 @@ Request: ${txt.trim()}`;
         <div class="fact"><b>${state.pace === "relaxed" ? "Relaxed" : "Balanced"}</b><span>Pace</span></div>
       </div>
       <div class="notes">${notes.map(([k, t, h]) => `<div class="note ${k}"><b class="tag">${t}</b><span>${h}</span></div>`).join("")}</div>
-      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards (PDF)</button><button type="button" class="btn" data-importplan>📂 Load a plan (Excel or text)</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
+      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards (PDF)</button><button type="button" class="btn" data-importplan>📂 Load a plan (Excel, HTML or text)</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
     </div>`;
 
     const tabs = `<div class="tabs" role="tablist">
@@ -5899,7 +5899,6 @@ Request: ${txt.trim()}`;
      (Files, Mail, WhatsApp) and works offline, including where claude.ai is blocked. */
   function saveOffline() {
     if (!lastPlan) return;
-    if (window.NO_PRINT) { toast("Saving files is blocked inside this preview. Use the standalone HTML file or the GitHub Pages version to save an offline copy."); return; }
     if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }
     const out = $("#out").cloneNode(true);
     out.querySelectorAll("[data-tledit]").forEach((n) => n.parentNode.removeChild(n));
@@ -5921,9 +5920,10 @@ Request: ${txt.trim()}`;
 <header class="mast"><div><h1>${esc(title)}</h1><p>Saved ${esc(saved)} from the China & Hong Kong Trip Planner. This copy works offline and in any phone preview.</p></div></header>
 <main class="static-wrap"><div class="out">${out.innerHTML}</div></main>
 ${pv}
+<script type="application/json" id="planner-state">${JSON.stringify({ kind: "planner-state", v: 1, saved: new Date().toISOString().slice(0, 10), state }).replace(/</g, "\\u003c")}<\/script>
 </body></html>`;
     const name = `China trip itinerary (${state.days} days).html`;
-    try { deliverFile(new Blob([doc], { type: "text/html" }), name, "Offline copy", "Opens in any browser or phone preview, no internet needed."); }
+    try { offerFile(new Blob([doc], { type: "text/html" }), name, "Offline copy", "Opens in any browser or phone preview, no internet needed. Load it back later with “Load a plan”."); }
     catch (e) { toast("Couldn't make the file in this browser. Try Copy itinerary as text instead."); }
   }
 
@@ -7053,7 +7053,7 @@ ${pv}
     let el = $("#importBox");
     if (!el) { el = document.createElement("div"); el.id = "importBox"; el.className = "printhelp"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Load a plan"); document.body.appendChild(el); }
     el.innerHTML = `<div class="printhelp-card"><div><b>Load a proposed plan</b>
-      <p class="hint">Choose a file — the planner's own Excel download (edited), a spreadsheet with Day / City / Time / Activity columns, or a text file — or paste your plan below.</p></div>
+      <p class="hint">Choose a file — the planner's own Excel download (edited), an offline copy (.html) you saved earlier (restores the whole plan), any web page saved as .html, a spreadsheet with Day / City / Time / Activity columns, or a text file — or paste your plan below.</p></div>
       <div class="actions"><button type="button" class="btn print-btn" data-importfile>📂 Choose a file</button></div>
       <label class="hint" for="importPaste">…or paste it here:</label>
       <textarea id="importPaste" rows="9" style="width:100%;min-height:150px;resize:vertical;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;line-height:1.4" placeholder="Beijing:&#10;Day 1:&#10;Morning:&#10;Forbidden City&#10;Afternoon:&#10;Temple of Heaven&#10;&#10;Shanghai:&#10;Day 1:&#10;Yu Garden in the evening&#10;Cafes:&#10;Pain Chaud"></textarea>
@@ -7076,6 +7076,64 @@ ${pv}
     const first = el.querySelector("[data-importclose]");
     if (first) first.focus();
   }
+  /* ---------- HTML files: a saved offline copy (whole plan inside), a saved planner page, or any page ---------- */
+  function htmlToText(doc) {
+    // one line per block; a blank line only before a heading (in a pasted plan a blank line ends a "Morning:" section)
+    const BLOCK = /^(p|div|li|ul|ol|br|tr|table|section|article|header|footer|main|aside|blockquote|pre|dt|dd|hr|details|summary)$/i;
+    const out = [];
+    (function walk(n) {
+      if (n.nodeType === 3) { out.push(n.nodeValue.replace(/\s+/g, " ")); return; }
+      if (n.nodeType !== 1 || /^(script|style|noscript|template|svg|head)$/i.test(n.nodeName)) return;
+      const head = /^h[1-6]$/i.test(n.nodeName), blk = head || BLOCK.test(n.nodeName);
+      if (head) out.push("\n\u0000\n"); else if (blk) out.push("\n");
+      for (let c = n.firstChild; c; c = c.nextSibling) walk(c);
+      if (/^(td|th)$/i.test(n.nodeName)) out.push(" · ");
+      if (blk) out.push("\n");
+    })(doc.body || doc.documentElement);
+    return out.join("").split("\n").map((l) => l.replace(/\s*·\s*$/, "").trim()).filter(Boolean).join("\n").replace(/\u0000/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  // A planner page saved earlier (offline copy or "Save page as"): every day card with its city and timeline
+  function plannerDaysFromHTML(doc) {
+    const rows = [["Day", "City", "Start", "End", "Type", "What", "Notes"]];
+    let city = null, n = 0;
+    const KIND_OF = (cls) => { const m = String(cls).match(/\bk-([a-z]+)/); return m ? (XL_KIND[m[1]] || [m[1]])[0] : ""; };
+    Array.prototype.forEach.call(doc.querySelectorAll(".city-band, article.day"), (el) => {
+      if (el.classList.contains("city-band")) { const h = el.querySelector("h3"); city = h ? h.textContent.trim() : city; return; }
+      const num = +(String(el.id).match(/day-(\d+)/) || [])[1] || ++n; n = num;
+      Array.prototype.forEach.call(el.querySelectorAll(".tl-item"), (li) => {
+        const tm = (li.querySelector(".tl-time") || {}).textContent || "", b = li.querySelector(".tl-body b"), note = li.querySelector(".tl-note");
+        const m = tm.match(/(\d{1,2}:\d{2})\s*(?:[–-]\s*(\d{1,2}:\d{2}))?/);
+        if (!m || !b) return;
+        rows.push([num, city || "", m[1], m[2] || m[1], KIND_OF(li.className), b.textContent.trim(), note ? note.textContent.trim() : ""]);
+      });
+    });
+    return rows.length > 1 ? rows : null;
+  }
+  function proposalFromHTML(text) {
+    const doc = new DOMParser().parseFromString(text, "text/html");
+    const js = doc.getElementById("planner-state");
+    if (js) { try { const o = JSON.parse(js.textContent); if (o && o.kind === "planner-state" && o.state && Array.isArray(o.state.stops)) return { restore: o.state, saved: o.saved }; } catch (e) { /* fall through to the page itself */ } }
+    const rows = plannerDaysFromHTML(doc);
+    const P = rows ? proposalFromTables([{ name: "Itinerary", rows }]) : null;
+    return P || proposalFromText(htmlToText(doc));
+  }
+  // Load a whole saved plan back in (from an offline copy), with Undo
+  function restorePlan(S, saved, fileName) {
+    readForm();
+    const snap = JSON.stringify(state);
+    const valid = (S.stops || []).filter((x) => CITIES[x.city]);
+    if (!valid.length) { toast("That file's plan has no cities this planner knows."); return; }
+    Object.keys(S).forEach((k) => { state[k] = S[k]; });
+    state.stops = valid;
+    persist(); renderForm(); generate(false);
+    importUndo = snap;
+    const nE = Object.keys(state.edits || {}).length;
+    showImportResult(fileName, [
+      `Restored the plan saved${saved ? " on " + fmtDate(new Date(saved + "T00:00:00")) + " " + saved.slice(0, 4) : ""}: ${state.stops.map((x) => `${CITIES[x.city].name} (${x.nights} night${x.nights > 1 ? "s" : ""})`).join(" → ")} — ${state.days} days.`,
+      `Hotels, flights, train times, your lists${nE ? `, ${nE} edited day${nE > 1 ? "s" : ""}` : ""} and requests are back exactly as they were. Prices, opening days and halal listings use today's data.`,
+    ], [], 0, []);
+  }
+
   async function importPlanFile(file) {
     if (!file || importBusy) return;
     importBusy = true;
@@ -7099,6 +7157,10 @@ ${pv}
           rows.forEach((r) => { const t = r.map(cellText).filter((x) => x && x.trim()).join(" ").trim(); if (t) textLines.push(t); });
         });
         P = proposalFromTables(tables) || proposalFromText(textLines.join("\n"));
+      } else if (/\.html?$/i.test(name) || /html/.test(file.type || "")) {
+        const P0 = proposalFromHTML(new TextDecoder("utf-8").decode(buf));
+        if (P0 && P0.restore) { restorePlan(P0.restore, P0.saved, name); return; }
+        P = P0;
       } else if (/\.xls$/i.test(name)) {
         toast("Old .xls files can't be read — open it in Excel and save as .xlsx (or as text) first."); return;
       } else {
@@ -7117,7 +7179,10 @@ ${pv}
     if (e.target.closest("[data-importpaste]")) {
       const ta = $("#importPaste"), txt = ta ? ta.value.trim() : "";
       if (!txt) { toast("Paste your plan into the box first."); if (ta) ta.focus(); return; }
-      try { applyImport(proposalFromText(txt), "your pasted plan"); } catch (err) { toast("Couldn't read that plan — check the examples under the box."); }
+      try {
+        if (/^\s*(<!doctype html|<html|<body|<div|<table|<ul|<p\b|<h[1-6])/i.test(txt)) { const P0 = proposalFromHTML(txt); if (P0.restore) restorePlan(P0.restore, P0.saved, "your pasted page"); else applyImport(P0, "your pasted page"); }
+        else applyImport(proposalFromText(txt), "your pasted plan");
+      } catch (err) { toast("Couldn't read that plan — check the examples under the box."); }
     }
     if (e.target.closest("[data-importclose]")) { const el = $("#importBox"); if (el) el.hidden = true; }
     if (e.target.closest("[data-importundo]") && importUndo) {

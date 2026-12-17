@@ -2,6 +2,16 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-17 — load a plan from an HTML file
+- "Load a plan" accepts .html/.htm files (and HTML pasted into the box):
+  - an offline copy saved from the planner restores the whole plan exactly (route, hotels, flights, train times,
+    edits, requests, lists) — offline copies now carry the plan as hidden JSON (`#planner-state`), with Undo;
+  - an older offline copy or a planner page saved with "Save page as" is read from its day cards (city + each
+    timed item) and set as exact days;
+  - any other page (blog, email) is turned into text (one line per block, blank line before headings) and read
+    like a pasted plan.
+- "Save offline copy" now works on the claude.ai page too (through the downloads permission, like PDF/Excel).
+
 ## 2026-12-17 — the itinerary is built around a pasted plan; headings match the day
 - Day headings now come from the day's actual timeline (your own items, edits and imports), not from the
   planner's original picks — on screen, print/PDF, Excel and the text summary.

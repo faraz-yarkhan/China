@@ -136,6 +136,42 @@
     return { mode: ride === "DiDi" ? "DiDi" : "Taxi", mins: car, text: `${ride[0].toUpperCase() + ride.slice(1)} ~${car} min, approx. ${city.cur}${fare}.` + show };
   }
 
+  /* Airport ↔ hotel by car: DiDi on the mainland, taxi in Hong Kong and Macau.
+     Road ≈ 1.35 × straight line; expressway speed for long rides; fares from the city's taxi tariff
+     (+50% per km over 15 km on the mainland, as most cities charge). */
+  const airportsOf = (id) => (typeof CITY_AIRPORTS !== "undefined" && CITY_AIRPORTS[id]) || [];
+  function airportRide(apId, city, which) {
+    const ap = airportsOf(apId)[which || 0];
+    if (!ap) return null;
+    city = city || CITIES[apId];
+    const H = hotelPoint(city);
+    const d = km(ap.ll, H.ll), road = d * 1.35;
+    const mins = Math.round((road / (road > 30 ? 65 : 45)) * 60 + (road > 5 ? 10 : 5));
+    const lo = Math.max(5, round5(mins)), hi = Math.max(lo, round5(mins * 1.3));
+    const [base, baseKm, perKm] = city.taxi;
+    let fare = base + Math.max(0, road - baseKm) * perKm;
+    if (city.region === "mainland") fare += Math.max(0, road - 15) * perKm * 0.5;
+    else if (city.id === "hk") fare = base + Math.min(Math.max(0, road - baseKm), 7) * perKm + Math.max(0, road - baseKm - 7) * perKm * 0.67;
+    const f1 = Math.max(base, round5(fare * 0.9)), f2 = Math.max(f1, round5(fare * 1.15));
+    const ride = city.ride === "DiDi" ? "DiDi" : "Taxi";
+    const time = hi >= 90 ? `${dur(lo)}–${dur(hi)}` : lo === hi ? `${lo} min` : `${lo}–${hi} min`;
+    const short = `${Math.round(road)} km by road · ${ride} ${time} · approx. ${city.cur}${f1}–${f2}${road > 20 ? " + tolls" : ""}`;
+    const pickup = city.region === "mainland"
+      ? `In the DiDi app pick the airport's ride-hailing pick-up point (网约车上车点) and follow those signs; show the driver <span class="han">${esc(ap.zh)}</span> when you go back.`
+      : city.id === "hk" ? "Taxi rank outside Arrivals: red taxis serve Kowloon and Hong Kong Island." : "Taxi rank outside Arrivals.";
+    return { ap, d, road, lo, hi, plan: Math.max(lo, round5(mins * 1.15)), f1, f2, cur: city.cur, ride, short, pickup,
+      line: `${ap.n} (${ap.code}) ↔ ${stayName(city)}: ${short}.` };
+  }
+  const airportMin = (apId, city) => { const r = airportRide(apId, city); return r ? r.plan : AIRPORT_MIN[apId] || 60; };
+  function airportHTML(city) {
+    const aps = airportsOf(city.id);
+    if (!aps.length) return "";
+    return `<div class="airport-box"><b>✈ Airport ↔ your hotel</b> <span class="hint">(${esc(stayName(city))})</span><ul>${aps.map((ap, k) => {
+      const r = airportRide(city.id, city, k);
+      return `<li><b>${esc(ap.n)}</b> <span class="hint">${ap.code} · <span class="han">${esc(ap.zh)}</span></span><br>${esc(r.short)}${k ? ' <span class="hint">(alternative airport)</span>' : ""}</li>`;
+    }).join("")}</ul><p class="hint">${airportRide(city.id, city).pickup} Times are without heavy traffic to rush hour; fares are estimates, and a ride late at night costs a little more.</p></div>`;
+  }
+
   /* Intercity route */
   function routeText(a, b) {
     if (a === b) return "Same city — no transfer needed.";
@@ -276,7 +312,7 @@
     const F = s.flights || {};
     const inT = toMin(F.inTime), outT = toMin(F.outTime);
     if (inT != null && inT >= 21 * 60) warnings.push(`Your flight lands at ${F.inTime}, so day 1 is just getting to the hotel. Pre-book an airport transfer or note the DiDi pick-up point.`);
-    if (outT != null && outT - INTL_BUFFER - (AIRPORT_MIN[departId] || 60) < 5 * 60) warnings.push(`Your flight home takes off at ${F.outTime}, so you'd leave the hotel in the small hours. Consider a hotel near the airport for the last night, and book the taxi the evening before.`);
+    if (outT != null && outT - INTL_BUFFER - airportMin(departId) < 5 * 60) warnings.push(`Your flight home takes off at ${F.outTime}, so you'd leave the hotel in the small hours. Consider a hotel near the airport for the last night, and book the taxi the evening before.`);
 
     // Selected places that didn't fit
     stopCtx.forEach((ctx) => {
@@ -323,7 +359,7 @@
       day.flyIn = flyId;
       const land = toMin(F.inTime);
       if (flyId === ctx.id) {
-        const ready = land == null ? null : land + IMMIGRATION + (AIRPORT_MIN[flyId] || 60);
+        const ready = land == null ? null : land + IMMIGRATION + airportMin(flyId, city);
         day.slots.push({ part: land == null ? "m" : partAt(land), type: "arrive", text: city.arrive, city, flyIn: flyId, land, ready, flightNo: F.inNo, when: land == null ? null : "Lands " + hhmm(land) });
         free = ready == null ? { m: false, e: true, n: true } : freeAfter(ready);
       } else {
@@ -390,7 +426,7 @@
       day.flyOut = flyId;
       const off = toMin(F.outTime);
       const via = flyId !== ctx.id;
-      const leave = off == null ? null : via ? off - INTL_BUFFER - legMinutes(ctx.id, flyId) : off - INTL_BUFFER - (AIRPORT_MIN[flyId] || 60);
+      const leave = off == null ? null : via ? off - INTL_BUFFER - legMinutes(ctx.id, flyId) : off - INTL_BUFFER - airportMin(flyId, city);
       // last day: an afternoon activity fits if you leave the hotel after 16:30
       const fb = leave == null ? { m: !via, e: false, n: false } : { m: leave >= 12 * 60 + 30, e: leave >= 16 * 60 + 30, n: leave >= 22 * 60 };
       ["m", "e", "n"].forEach((part) => {
@@ -402,7 +438,7 @@
       const lp = leave == null ? null : partAt(Math.max(leave, 0));
       if (via) day.slots.push(travelSlot(ctx.id, flyId, { toFlight: true, part: lp || "m", leaveBy: leave, collect: back, when: leave == null ? null : "Leave by " + hhmm(leave) }));
       day.slots.push({ part: lp || "e", type: "depart", text: CITIES[flyId].depart, flyOut: flyId, off, flightNo: F.outNo,
-        leaveBy: via ? null : leave, collect: via ? null : back, airportMin: AIRPORT_MIN[flyId] || 60,
+        leaveBy: via ? null : leave, collect: via ? null : back, airportMin: airportMin(flyId, city), ride: via ? null : airportRide(flyId, city),
         when: off == null ? null : (via ? "" : "Leave " + hhmm(leave) + " · ") + "Take-off " + hhmm(off) });
       if (leave != null && leave < 5 * 60) day.earlyFlight = true;
       return day;
@@ -912,11 +948,11 @@
       const fl = s.flightNo ? `Flight <b>${esc(s.flightNo)}</b> ` : "Your flight ";
       const timing = s.land == null
         ? `<span class="timing">Add your landing time in the form (step 2) and the day is planned around it.</span>`
-        : `<span class="timing">${fl}lands at <b>${hhmm(s.land)}</b>. Allow about ${IMMIGRATION} min for immigration and bags.${s.ready != null ? ` With the ~${AIRPORT_MIN[s.flyIn] || 60} min ride into town you'll reach the hotel at about <b>${hhmm(s.ready)}</b>.` : ""}</span>
+        : `<span class="timing">${fl}lands at <b>${hhmm(s.land)}</b>. Allow about ${IMMIGRATION} min for immigration and bags.${s.ready != null ? ` With the ~${airportMin(s.flyIn, city)} min ride into town you'll reach the hotel at about <b>${hhmm(s.ready)}</b>.` : ""}</span>
           ${s.ready != null && s.ready < 14 * 60 ? `<span class="timing">Hotel check-in is usually from 14:00. Ask for early check-in when you book, or leave your bags at reception and head out.</span>` : ""}`;
       body = s.via
         ? `<div class="travel"><b class="k">Land in ${esc(s.city.name)}</b>${timing}${fromSyd() ? `<span>${sydLine(s.flyIn, "in")}</span>` : ""}<span>${esc(s.text)}</span><span>📝 ${entryFormsHTML(s.city.region)}</span></div>`
-        : `<div class="travel"><b class="k">Arrive & check in</b>${timing}${fromSyd() ? `<span>${sydLine(s.flyIn, "in")}</span>` : ""}<span>${esc(s.text)}</span><span>Check in ${userHotel(city) ? "at" : "to your hotel in"} <b>${esc(stayName(city))}</b>, rest, and change money/test Alipay if you haven't.</span><span>📝 ${entryFormsHTML(city.region)}</span></div>`;
+        : `<div class="travel"><b class="k">Arrive & check in</b>${timing}${fromSyd() ? `<span>${sydLine(s.flyIn, "in")}</span>` : ""}<span>${esc(s.text)}</span>${airportRide(s.flyIn, city) ? `<span><b>🚕 Airport → hotel:</b> ${esc(airportRide(s.flyIn, city).line)} ${airportRide(s.flyIn, city).pickup}</span>` : ""}<span>Check in ${userHotel(city) ? "at" : "to your hotel in"} <b>${esc(stayName(city))}</b>, rest, and change money/test Alipay if you haven't.</span><span>📝 ${entryFormsHTML(city.region)}</span></div>`;
     } else if (s.type === "travel") {
       body = `<div class="travel"><b class="k">${s.toFlight ? "To your flight" : s.sameDay ? "Onward the same day" : "Travel day"} · ${esc(s.from.name)} → ${esc(s.to.name)}</b>
         ${s.dep != null ? `<span class="timing">${s.est ? `Estimated${s.leg && !s.leg.chosen ? " (assuming " + MODE[s.leg.rec].label.toLowerCase() + ")" : ""}: departs` : "Departs"} <b>${hhmm(s.dep)}</b>, arrives <b>${hhmm(s.arr)}</b>${s.est ? " — add your booked times in the form for an exact plan" : ""}.${s.leaveBy != null && !s.toFlight ? ` Leave the hotel by <b>${hhmm(s.leaveBy)}</b>.` : ""}</span>` : !s.toFlight ? `<span class="timing">No times entered — add your departure and arrival times on the ${esc(s.to.name)} card in the form for an exact plan.</span>` : ""}
@@ -930,6 +966,7 @@
           ? `<span><b>${MODE[s.leg.chosen].icon} ${MODE[s.leg.chosen].label}:</b> ${esc(s.text)}</span>`
           : `<span><b>How you'll travel isn't chosen yet.</b> Pick it on the ${esc(s.toFlight ? "“Fly home from” section" : s.to.name + " card")} in the form. Until then, timings assume the usual choice (${MODE[(s.leg || {}).rec || "train"].label.toLowerCase()}).</span>${legOptionsHTML(s.fromId, s.toId)}`}
         ${s.border ? `<span><b>Border crossing:</b> passport out. ${isAU() ? (s.to.region === "mainland" ? "Australians: entering the mainland starts a fresh visa-free stay of up to 30 days." : s.to.region === "hk" ? "Australians: visa-free in Hong Kong for up to 90 days." : "Australians: visa-free entry to Macau.") : "Leaving or entering the mainland uses one visa entry — see Before you go."}</span><span>📝 ${entryFormsHTML(s.to.region)}</span>` : ""}
+        ${(() => { const md = (s.leg && (s.leg.chosen || s.leg.assumed || s.leg.rec)) || ""; if (md !== "flight") return ""; const o = airportRide(s.fromId, s.from), n = s.toFlight ? null : airportRide(s.toId, s.to); return (o ? `<span><b>🚕 Hotel → airport:</b> ${esc(o.line)}</span>` : "") + (n ? `<span><b>🚕 Airport → hotel:</b> ${esc(n.line)}</span>` : ""); })()}
         ${s.toFlight ? "" : `<span><b>On arrival:</b> ${esc(s.arrive)}</span>
         <span>Check in ${userHotel(s.to) ? "at" : "to your hotel in"} <b>${esc(stayName(s.to))}</b>.</span>`}</div>
         ${s.toFlight || (s.arr != null && s.arr >= 16 * 60) ? "" : eatHTML({ label: s.sameDay || (s.arr != null && s.arr >= 14 * 60) ? "First meal on arrival (halal)" : "Lunch on arrival (halal)", ...eatNear(s.to, stayLL(s.to)) })}`;
@@ -938,7 +975,8 @@
       const timing = s.off == null
         ? `<span class="timing">Add your take-off time in the form (step 2) and the last day is planned around it.</span>`
         : `<span class="timing">${fl}takes off at <b>${hhmm(s.off)}</b>. Be at the airport by <b>${hhmm(s.off - INTL_BUFFER)}</b>${s.leaveBy != null ? ` — leave the hotel by <b>${hhmm(s.leaveBy)}</b> (about ${s.airportMin} min to the airport)` : ""}.</span>`;
-      body = `<div class="travel"><b class="k">Departure</b>${timing}${s.collect ? `<span><b>Collect your bags first:</b> ${s.collect}</span>` : ""}<span>${day.flyOut === day.cityId ? "Check out (usually by 12:00; ask the hotel to hold bags). " : ""}${esc(s.text)}</span>${fromSyd() ? `<span>${sydLine(s.flyOut, "out")}</span>` : ""}<span>📝 ${leaveFormsHTML(CITIES[s.flyOut].region)}</span>${fromSyd() ? `<span>🛬 ${homeArrivalHTML()}</span>` : ""}</div>`;
+      const apLine = s.ride ? `<span><b>🚕 Hotel → airport:</b> ${esc(s.ride.line)}</span>` : "";
+      body = `<div class="travel"><b class="k">Departure</b>${timing}${apLine}${s.collect ? `<span><b>Collect your bags first:</b> ${s.collect}</span>` : ""}<span>${day.flyOut === day.cityId ? "Check out (usually by 12:00; ask the hotel to hold bags). " : ""}${esc(s.text)}</span>${fromSyd() ? `<span>${sydLine(s.flyOut, "out")}</span>` : ""}<span>📝 ${leaveFormsHTML(CITIES[s.flyOut].region)}</span>${fromSyd() ? `<span>🛬 ${homeArrivalHTML()}</span>` : ""}</div>`;
     } else if (s.type === "rest") {
       body = `<p class="act-name">Free time & rest</p><p class="act-desc">Keep this block open: nap, pray, do laundry, or revisit somewhere you liked. A relaxed pace keeps a 2-week trip enjoyable.</p>`;
     } else if (s.type === "free") {
@@ -1004,7 +1042,7 @@
       if (s.type === "arrive") {
         if (s.land != null) {
           push({ k: "flight", title: `${s.flightNo ? s.flightNo + " lands" : "Flight lands"} in ${s.city.name}`, start: s.land, end: s.land + IMMIGRATION, note: "Immigration, bags and customs." });
-          if (!s.via) { push({ k: "hotel", title: `To the hotel (${stayName(city)})`, ll: stayLL(city), start: s.land + IMMIGRATION, end: s.ready, note: s.ready < 14 * 60 ? "Check-in is usually from 14:00 — leave your bags at reception." : "Check in." }); t = s.ready; }
+          if (!s.via) { push({ k: "hotel", title: `To the hotel (${stayName(city)})`, ll: stayLL(city), start: s.land + IMMIGRATION, end: s.ready, note: (airportRide(s.flyIn, city) ? airportRide(s.flyIn, city).short + ". " : "") + (s.ready < 14 * 60 ? "Check-in is usually from 14:00 — leave your bags at reception." : "Check in.") }); t = s.ready; }
           else t = s.land + IMMIGRATION;
         } else { push({ k: "hotel", title: "Arrive, check in and rest", start: 9 * 60, end: 12 * 60 + 30, note: "Add your landing time in step 2 to plan this exactly." }); t = 13 * 60 + 15; }
         return;
@@ -1022,9 +1060,10 @@
         if (dep == null) { dep = r5(Math.max(t || 9 * 60, 8 * 60 + 30) + e.lead); arr = dep + e.door - e.lead - 40; }
         else if (arr == null) arr = dep + e.door - e.lead - 40;
         const leave = s.leaveBy != null ? s.leaveBy : dep - e.lead;
-        if (!s.sameDay && e.lead > 0) push({ k: "hotel", title: `Check out${s.collect ? " (collect your bags)" : ""} and go to the ${mode === "flight" ? "airport" : mode === "train" ? "station" : mode === "boat" ? "pier" : "pick-up point"}`, start: leave, end: dep });
+        const apOut = mode === "flight" ? airportRide(s.fromId, s.from) : null, apIn = mode === "flight" ? airportRide(s.toId, s.to) : null;
+        if (!s.sameDay && e.lead > 0) push({ k: "hotel", title: `Check out${s.collect ? " (collect your bags)" : ""} and go to the ${mode === "flight" ? "airport" : mode === "train" ? "station" : mode === "boat" ? "pier" : "pick-up point"}`, start: leave, end: dep, note: apOut ? "To " + apOut.ap.n + ": " + apOut.short + "." : "" });
         push({ k: "travel", icon: MODE[mode].icon, title: `${MODE[mode].label}: ${s.from.name} → ${s.to.name}`, start: dep, end: arr, note: s.dep == null || s.est ? "Estimated — add your booked times on the " + s.to.name + " card." : "" });
-        push({ k: "hotel", title: `Check in — ${stayName(s.to)}`, start: arr + 20, end: arr + 60, ll: stayLL(s.to) });
+        push({ k: "hotel", title: `Check in — ${stayName(s.to)}`, start: arr + 20, end: arr + 60, ll: stayLL(s.to), note: apIn ? "From " + apIn.ap.n + ": " + apIn.short + "." : "" });
         t = arr + 60;
         return;
       }
@@ -1076,12 +1115,12 @@
       }
       if (s.type === "depart") {
         if (s.off != null) {
-          if (s.leaveBy != null) push({ k: "hotel", title: "Collect your bags and leave for the airport", start: s.leaveBy, end: s.leaveBy + s.airportMin, note: s.collect ? "Back to the hotel first: " + String(s.collect).replace(/<[^>]+>/g, "") : "" });
+          if (s.leaveBy != null) push({ k: "hotel", title: "Collect your bags and leave for the airport", start: s.leaveBy, end: s.leaveBy + s.airportMin, note: (s.ride ? s.ride.short + ". " : "") + (s.collect ? "Back to the hotel first: " + String(s.collect).replace(/<[^>]+>/g, "") : "") });
           push({ k: "flight", title: "At the airport: check in, security and immigration", start: s.off - INTL_BUFFER, end: s.off - 30 });
           push({ k: "flight", title: `${s.flightNo ? s.flightNo + " takes" : "Take"} off — ${CITIES[s.flyOut].name} → home`, start: s.off, end: s.off });
         } else {
           const st = r5(Math.max(t || 12 * 60, 12 * 60));
-          push({ k: "hotel", title: "Check out and head to the airport", start: st, end: st + (AIRPORT_MIN[s.flyOut] || 60), note: "Add your take-off time in step 2 to plan this exactly." });
+          push({ k: "hotel", title: "Check out and head to the airport", start: st, end: st + airportMin(s.flyOut, city), note: (airportRide(s.flyOut, city) ? airportRide(s.flyOut, city).short + ". " : "") + "Add your take-off time in step 2 to plan this exactly." });
         }
       }
     });
@@ -2517,7 +2556,7 @@ Request: ${txt.trim()}`;
         ${mosques}
         <h4>Dishes to try (ask for the halal version)</h4><ul>${c.dishes.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>
         <h4>Getting around</h4><p>${esc(c.getAround)}</p>
-        <h4>Arriving</h4><p>${esc(c.arrive)}</p>
+        <h4>Arriving</h4><p>${esc(c.arrive)}</p>${airportHTML(c)}
         <h4>Leaving</h4><p>${esc(c.depart)}</p>
       </section>`;
     }).join("");
@@ -2925,7 +2964,10 @@ Request: ${txt.trim()}`;
     const r10 = (n) => (Math.round(n / 10) * 10).toLocaleString("en-US");
     const boat = BOATS[pairKey(a, b)];
     switch (mode) {
-      case "flight": return { door: Math.round(150 + (d / 700) * 60 + 70), ride: Math.round((d / 700) * 60 + 25), cost: d < 1200 ? "¥400–1,200" : "¥600–1,800", lead: 150 };
+      case "flight": { // hotel → airport (real ride) + 90 min there, the flight, then bags + ride to the hotel
+        const lead = round5(airportMin(a) + 90), air = (d / 700) * 60 + 25;
+        return { door: Math.round(lead + air + 30 + airportMin(b) - 25), ride: Math.round(air), cost: d < 1200 ? "¥400–1,200" : "¥600–1,800", lead };
+      }
       case "bus": return { door: Math.round(45 + (road / 60) * 60 + 30), ride: Math.round((road / 60) * 60), cost: "¥" + r10(road * 0.35) + "–" + r10(road * 0.5), lead: 45 };
       case "car": return { door: Math.round((road / 75) * 60 + 20), ride: Math.round((road / 75) * 60), cost: "¥" + r10(road * 3) + "–" + r10(road * 4.5) + " per car", lead: 0 };
       case "boat": return { door: Math.round(60 + (boat ? boat.min : (d / 30) * 60) + 30), ride: boat ? boat.min : Math.round((d / 30) * 60), cost: boat ? boat.cost : "varies", lead: 60 };

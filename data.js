@@ -978,6 +978,30 @@ const ROUTES = {
    airlines and schedules change each season, so confirm on the airline's site before booking. */
 /* Main stations and airports in Chinese, for the printable "show the driver" cards.
    Official station/airport names; Hong Kong and Macau in traditional characters. */
+// Airports for each city (coordinates from OpenStreetMap). The first one is the airport the plan assumes;
+// the others are shown as alternatives. Used for the airport ↔ hotel distance, DiDi time and fare.
+const AIRPORT_INFO = {
+  PEK: { code: "PEK", n: "Beijing Capital International Airport", zh: "北京首都国际机场", ll: [40.0802, 116.5939] },
+  PKX: { code: "PKX", n: "Beijing Daxing International Airport", zh: "北京大兴国际机场", ll: [39.4973, 116.4123] },
+  PVG: { code: "PVG", n: "Shanghai Pudong International Airport", zh: "上海浦东国际机场", ll: [31.1427, 121.8041] },
+  SHA: { code: "SHA", n: "Shanghai Hongqiao International Airport", zh: "上海虹桥国际机场", ll: [31.1977, 121.3345] },
+  XIY: { code: "XIY", n: "Xi'an Xianyang International Airport", zh: "西安咸阳国际机场", ll: [34.4424, 108.7600] },
+  TFU: { code: "TFU", n: "Chengdu Tianfu International Airport", zh: "成都天府国际机场", ll: [30.3036, 104.4457] },
+  CTU: { code: "CTU", n: "Chengdu Shuangliu International Airport", zh: "成都双流国际机场", ll: [30.5548, 103.9479] },
+  CKG: { code: "CKG", n: "Chongqing Jiangbei International Airport", zh: "重庆江北国际机场", ll: [29.7267, 106.6520] },
+  KWL: { code: "KWL", n: "Guilin Liangjiang International Airport", zh: "桂林两江国际机场", ll: [25.2222, 110.0440] },
+  DYG: { code: "DYG", n: "Zhangjiajie Hehua International Airport", zh: "张家界荷花国际机场", ll: [29.1030, 110.4416] },
+  HGH: { code: "HGH", n: "Hangzhou Xiaoshan International Airport", zh: "杭州萧山国际机场", ll: [30.2369, 120.4291] },
+  CAN: { code: "CAN", n: "Guangzhou Baiyun International Airport", zh: "广州白云国际机场", ll: [23.3863, 113.3023] },
+  SZX: { code: "SZX", n: "Shenzhen Bao'an International Airport", zh: "深圳宝安国际机场", ll: [22.6404, 113.8031] },
+  HKG: { code: "HKG", n: "Hong Kong International Airport", zh: "香港国际机场", ll: [22.3126, 113.9173] },
+  MFM: { code: "MFM", n: "Macau International Airport", zh: "澳门国际机场", ll: [22.1499, 113.5894] },
+};
+const CITY_AIRPORTS = {
+  bj: [AIRPORT_INFO.PEK, AIRPORT_INFO.PKX], sh: [AIRPORT_INFO.PVG, AIRPORT_INFO.SHA], xa: [AIRPORT_INFO.XIY], cd: [AIRPORT_INFO.TFU, AIRPORT_INFO.CTU], cq: [AIRPORT_INFO.CKG], gl: [AIRPORT_INFO.KWL], ys: [AIRPORT_INFO.KWL],
+  zjj: [AIRPORT_INFO.DYG], fr: [AIRPORT_INFO.DYG], hz: [AIRPORT_INFO.HGH], su: [AIRPORT_INFO.SHA, AIRPORT_INFO.PVG], gz: [AIRPORT_INFO.CAN], sz: [AIRPORT_INFO.SZX], hk: [AIRPORT_INFO.HKG], mo: [AIRPORT_INFO.MFM],
+};
+
 const CN_STOPS = {
   bj: [["Beijing South Railway Station", "北京南站"], ["Beijing West Railway Station", "北京西站"], ["Beijing Capital International Airport", "北京首都国际机场"], ["Beijing Daxing International Airport", "北京大兴国际机场"]],
   sh: [["Shanghai Hongqiao Railway Station", "上海虹桥站"], ["Shanghai Railway Station", "上海站"], ["Shanghai Pudong International Airport", "上海浦东国际机场"], ["Shanghai Hongqiao International Airport", "上海虹桥国际机场"]],

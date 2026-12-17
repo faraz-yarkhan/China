@@ -2,6 +2,17 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-17 — airport ↔ hotel distance and DiDi time
+- data.js: `AIRPORT_INFO` / `CITY_AIRPORTS` — every airport the cities use, with OpenStreetMap coordinates (main
+  airport first; Daxing, Hongqiao and Shuangliu as alternatives).
+- Itinerary: the arrival card, the "To the hotel" step, the departure card/"leave for the airport" step and internal
+  flight days now show road distance, DiDi (or HK/Macau taxi) time without traffic → rush hour, and the fare range,
+  plus where to find the ride-hailing pick-up. Hotels tab "Arriving" lists every airport for the city.
+- Planning now uses that ride time from your own hotel instead of a fixed per-city guess (e.g. Tianfu ~90 min,
+  Beijing Capital ~45 min), for landing → hotel, leave-by times and internal-flight lead times.
+- Model: road ≈ 1.35 × straight line, ~65 km/h on expressways (45 km/h under 30 km), city taxi tariff with the
+  mainland's +50%/km over 15 km; ±15–30% range. Estimates, not quotes.
+
 ## 2026-12-17 — the owner's own places located
 - Geocoded with OpenStreetMap (Nominatim) and checked against travel sources; appended to each city's places
   (ids unchanged): Beijing Fangzhuanchang No. 69 (marked NOT halal – pork sauce); Shanghai Pain Chaud (256 Jianguo

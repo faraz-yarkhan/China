@@ -1431,6 +1431,9 @@ const CITIES = {
       { n: "Beihai Park", zh: "北海公园", t: ["sightseeing", "relaxing", "culture", "family"], s: ["m", "e"], h: "1.5–2 h", c: "¥10 (¥20 with the White Dagoba)", m: "Beihai North · Line 6", ll: [39.9254, 116.3893], r: 2,
         d: "Former imperial garden around a lake, crowned by the White Dagoba on Jade Flower Island. Hire a paddle boat or walk the shoreline.",
         tip: "next to Jingshan Park – combine the two after the Forbidden City." },
+      { n: "Fangzhuanchang No. 69 zhajiang noodles", zh: "方砖厂69号炸酱面", t: ["food"], s: ["m", "e"], h: "45 min", c: "¥30–50", m: "Tiananmen East · Line 1", ll: [39.9141, 116.4015], r: 1,
+        d: "Famous Beijing noodle shop (Dong'anmen Street branch, a short walk from the Forbidden City's east gate and your hotel). The original is at 1 Fangzhuanchang Hutong near Nanluoguxiang.",
+        tip: "NOT halal: the classic zhajiang sauce is made with diced pork. For halal food near Tiananmen go to Donglaishun on Wangfujing instead." },
     ],
   },
 
@@ -1494,6 +1497,28 @@ const CITIES = {
         x: "Metro Line 11 to Disney Resort (~1 h from People's Square), or DiDi ~45 min, ~¥150.",
         d: "Includes the world's largest Disney castle and the TRON coaster.",
         tip: "Buy tickets and Premier Access in the official app. Food inside is not halal; you can bring sealed snacks." },
+      { n: "Pain Chaud bakery (Jianguo Rd W)", zh: "百丘 建国西路256号", t: ["food"], s: ["m"], h: "45 min", c: "¥30–60", m: "Jiashan Road · Lines 9/12", ll: [31.2078, 121.4554], r: 1,
+        d: "Popular French bakery at 256 Jianguo West Road, Xuhui, in the Former French Concession – good for breakfast before Wukang Road.",
+        tip: "Bakery, not halal-certified: check ingredients (some pastries use lard, bacon or ham)." },
+      { n: "1000 Trees (Tian An 1000 Trees)", zh: "天安千树", t: ["shopping", "sightseeing"], s: ["m", "e"], h: "1–1.5 h", c: "Free", m: "Jiangning Road · Line 13", ll: [31.2509, 121.4409], r: 2,
+        d: "Mall at 600 Moganshan Road, Putuo, built as a terraced hill of about 1,000 trees beside Suzhou Creek, designed by Heatherwick Studio.",
+        tip: "Tell the driver 天安千树 莫干山路600号 – there is a different '1000TREES' on Yuyuan Road." },
+      { n: "Shanghai Haichang Ocean Park", zh: "上海海昌海洋公园", t: ["family", "adventure"], s: ["full"], h: "5–7 h incl. travel", c: "~¥300–400", ll: [30.9158, 121.9005], r: 2,
+        x: "Far out in Lingang (Pudong), ~60 km from the centre: Metro Line 16 to Lingang Avenue then bus or DiDi (~1.5–2 h each way), or DiDi all the way (~1.5 h, ~¥200).",
+        d: "Marine theme park at 166 Yinfei Road with orca and dolphin shows, aquariums and rides.",
+        tip: "Takes a full day with the travel; it does not fit well with sights in the centre on the same day." },
+      { n: "The Louis – Louis Vuitton ship", zh: "路易号 兴业太古汇", t: ["shopping", "sightseeing"], s: ["m", "e"], h: "45 min", c: "Free to see; café/shop extra", m: "West Nanjing Road · Lines 2/12/13", ll: [31.2310, 121.4585], r: 1,
+        d: "Giant ocean-liner shaped Louis Vuitton building on the south plaza of HKRI Taikoo Hui, 789 West Nanjing Road.",
+        tip: "Expect a queue to go inside at weekends." },
+      { n: "North Bund riverside", zh: "北外滩滨江绿地", t: ["sightseeing", "relaxing"], s: ["e", "n"], h: "1 h", c: "Free", m: "International Cruise Terminal · Line 12", ll: [31.2490, 121.4930], r: 2,
+        d: "Riverside walk along Dongdaming Road in Hongkou, north of the Bund, with views of both the Bund and Lujiazui.",
+        tip: "Quieter than the Bund at night. Walk south over Waibaidu Bridge to reach the Bund." },
+      { n: "Manner Coffee, North Bund riverside", zh: "MANNER COFFEE 国客滨江店", t: ["food", "relaxing"], s: ["m", "e"], h: "30 min", c: "¥15–30", m: "International Cruise Terminal · Line 12", ll: [31.2480, 121.4917], r: 1,
+        d: "The riverside Manner Coffee at the International Cruise Terminal – probably the 'cafe The Manor' on your list.",
+        tip: "Coffee is fine; pastries are not halal-certified." },
+      { n: "Warehouse No. 3 (3号仓库) restaurant", zh: "3号仓库 创意中国菜 新世界城店", t: ["food"], s: ["e"], h: "1–1.5 h", c: "¥100–150", m: "People's Square · Lines 1/2/8", ll: [31.2368, 121.4689], r: 1,
+        d: "Creative Chinese restaurant chain; this branch is in New World City at the People's Square end of Nanjing Road – probably the 'Warehouse no 3' on your list.",
+        tip: "Not halal: it serves pork and alcohol. Check that this is the place you meant." },
     ],
   },
 
@@ -1580,10 +1605,13 @@ const CITIES = {
     halal: [
       { n: "Halal hotpot (清真火锅)", ll: null, note: "Several exist. Search 清真火锅 on Dianping and choose one with recent reviews." },
       { n: "Lanzhou noodle & Xinjiang restaurants", ll: null, note: "Found near most metro stations; search 清真 on Amap." },
+      { n: "The Sultan (Turkish & Middle Eastern), Taikoo Li", ll: [30.6567, 104.0826], note: "Halal Turkish and Middle Eastern food in Taikoo Li East. Reports say it may have moved; check on Dianping before you go." },
+      { n: "Tianfanglou (天房楼), by Huangcheng Mosque", ll: [30.6592, 104.0604], note: "Halal Sichuan-style restaurant next to the main mosque, ~10 min walk west of Tianfu Square. The few halal places around the mosque are the nearest thing to a 'halal street'." },
+      { n: "Qudamah halal burgers", ll: null, note: "Halal burgers; location not confirmed. Search Qudamah or 清真汉堡 on Dianping or Amap." },
     ],
     halalTip: "Chengdu's halal food is spread out: search 清真 in Dianping or Amap before each meal, and carry the halal card from the Phrases tab.",
     mosques: [
-      { n: "Huangcheng Mosque (皇城清真寺)", ll: null, note: "The city's main mosque. Search 皇城清真寺 in Amap for the current address and Jumu'ah time." },
+      { n: "Huangcheng Mosque (皇城清真寺)", ll: [30.6592, 104.0604], note: "The city's main mosque. Search 皇城清真寺 in Amap for the current address and Jumu'ah time." },
     ],
     night: ["Find a 清真 hotpot place for dinner (search Dianping), then walk Taikoo Li.", "Evening stroll along the Jinjiang River to the lit Anshun Bridge."],
     places: [
@@ -1623,6 +1651,21 @@ const CITIES = {
       { n: "Jinsha Site Museum", zh: "金沙遗址博物馆", t: ["culture", "history", "family"], s: ["m", "e"], h: "2 h", c: "¥70", ll: [30.6820, 104.0130], r: 1,
         d: "Built over a 3,000-year-old Shu kingdom site; the golden Sun Bird disc found here is now Chengdu's emblem.",
         tip: "pair with a calm afternoon – closed most Mondays.", x: "DiDi ~25 min from Chunxi Road.", cl: [1] },
+      { n: "IFS panda on the wall", zh: "成都国际金融中心 IFS", t: ["shopping", "sightseeing"], s: ["e", "n"], h: "1 h", c: "Free", m: "Chunxi Road · Lines 2/3", ll: [30.6577, 104.0791], r: 2,
+        d: "Mall at 1 Hongxing Road Sec 3 with the giant panda climbing up the outside; next to Taikoo Li.",
+        tip: "Best view of the panda from the 7th-floor rooftop. Open 10:00–22:00." },
+      { n: "Jinjiang river cruise (Dongmen Wharf)", zh: "东门码头 锦江夜游", t: ["sightseeing", "relaxing"], s: ["n"], h: "1 h", c: "~¥100–140", m: "Dongmen Bridge · Line 2", ll: [30.6520, 104.0838], r: 2,
+        d: "Evening boat ride on the Jinjiang River from Dongmen Wharf, past lit-up bridges and riverside buildings.",
+        tip: "Runs roughly 19:00–22:00, about 30 min per trip. A 10-min walk from Taikoo Li." },
+      { n: "Tianfu twin towers light show", zh: "交子双子塔", t: ["sightseeing"], s: ["n"], h: "45 min", c: "Free", m: "Financial City · Line 1", ll: [30.5850, 104.0623], r: 1,
+        d: "Twin skyscrapers in the Jiaozi financial district with an LED light show on the facades in the evening.",
+        tip: "Combine with the bamboo towers at SKP, about 1.5 km south." },
+      { n: "Tower of Vitality bamboo fountains (SKP)", zh: "成都SKP 竹林喷泉", t: ["sightseeing", "shopping"], s: ["n"], h: "45 min", c: "Free", m: "Financial City · Line 1", ll: [30.5715, 104.0679], r: 1,
+        d: "Bamboo-shaped fountain towers in the sunken garden of SKP Chengdu mall.",
+        tip: "Best after dark when they are lit." },
+      { n: "SHUYANFU imperial banquet show", zh: "蜀宴府", t: ["culture", "food"], s: ["n"], h: "2 h", c: "¥398–498", m: "Shanbanqiao · Line 8", ll: [30.6711, 104.1206], r: 1,
+        d: "Immersive Han/Tang/Song court banquet with music and dance in the Dongjiao Memory arts park (Building 27, No. 4 Jianshe South Branch Rd). Sessions about 12:30, 18:30 and 21:00.",
+        tip: "Not halal – the set menu is Sichuan food. Book ahead; you could watch only and eat halal before. Location is approximate (within the park)." },
     ],
   },
 
@@ -1808,6 +1851,9 @@ const CITIES = {
       { n: "Baofeng Lake", zh: "宝峰湖", t: ["nature", "relaxing", "family"], s: ["m", "e"], h: "2 h", c: "~¥96", ll: [29.3445, 110.5440], r: 1,
         d: "A mountain lake ringed by sandstone peaks, reached up a short climb past a waterfall. A boat ride crosses the lake with Tujia singers on the shore.",
         tip: "quieter than the Forest Park – good half day near Wulingyuan.", x: "About 1 h by DiDi from your hotel (10 min from Wulingyuan town)." },
+      { n: "72 Qilou (Seventy-two Wonders Tower)", zh: "七十二奇楼", t: ["sightseeing", "shopping"], s: ["n"], h: "1–1.5 h", c: "Free to walk around", ll: [29.1476, 110.4508], r: 2,
+        d: "Huge stilt-house style building on Wulingshan Avenue in the city (Yongding), covered in lights at night, with shops and food stalls.",
+        tip: "Go after dark. About 10 min by DiDi from the Tianmen Mountain cable car station." },
     ],
   },
 
@@ -2063,6 +2109,15 @@ const CITIES = {
       { n: "OCT-LOFT & OCT Harbour", zh: "华侨城创意文化园 · 欢乐港湾", t: ["culture", "shopping", "relaxing", "nightlife"], s: ["e", "n"], h: "2 h", c: "Free", ll: [22.5410, 113.9900], r: 1,
         d: "Old factories turned into galleries, cafés and bookshops, near the OCT Harbour waterfront with its big Ferris wheel.",
         tip: "easy add-on to Window of the World.", x: "Metro to Qiaocheng East (Line 1) or Qiaocheng North." },
+      { n: "DJI Sky City HQ", zh: "大疆天空之城", t: ["shopping", "sightseeing"], s: ["m", "e"], h: "1 h", c: "Free", m: "DiDi from Nanshan (no station next door)", ll: [22.5804, 113.9380], r: 1,
+        d: "DJI's headquarters towers at 55 Xianyuan Road, Nanshan; the flagship store is open to visitors.",
+        tip: "Only the shop is open to the public. The other big DJI store is at OCT Harbour." },
+      { n: "Drone food delivery at Talent Park", zh: "深圳人才公园", t: ["sightseeing", "family"], s: ["e"], h: "1 h", c: "Free; food extra", m: "Houhai · Lines 2/11", ll: [22.5137, 113.9442], r: 1,
+        d: "Bay-side park in Nanshan where Meituan drones land food orders at delivery kiosks. Also a good place to see robotaxis in Nanshan.",
+        tip: "Ordering needs the Meituan app and a Chinese phone number; otherwise just watch them land." },
+      { n: "Shuiwei night market", zh: "水围夜市", t: ["food", "nightlife"], s: ["n"], h: "1–1.5 h", c: "¥50–100", m: "Huanggangcun · Line 7", ll: [22.5248, 114.0580], r: 1,
+        d: "Busy street-food night market on Shuiwei 9th Street, Futian; roughly 16:30–02:00.",
+        tip: "Not halal: almost every stall uses pork. Eat halal first and come for the atmosphere." },
     ],
   },
 
@@ -6515,7 +6570,7 @@ ${pv}
     }
     return out.filter((x) => x !== "").join(" ");
   }
-  const NICK = [[/\bavatar (mountains?|park)\b/i, "National Forest Park (Avatar mountains)"], [/\b72 wonders? towers?\b/i, "Seventy-two Wonders Tower (Qilou)"], [/^(the )?bund\b(?! *\w)/i, "The Bund"], [/\bhuaqiang ?bei\b/i, "Huaqiangbei"]];
+  const NICK = [[/\bavatar (mountains?|park)\b/i, "National Forest Park (Avatar mountains)"], [/\b(72|seventy[- ]two) (wonders?( towers?)?|qilou)\b/i, "72 Qilou (Seventy-two Wonders Tower)"], [/\bh[ia]i?[cg]h?[ua]n?g ocean park\b/i, "Shanghai Haichang Ocean Park"], [/\b(lv|louis vuitton)( giant)?( wheel| ship| boat)?\b/i, "The Louis – Louis Vuitton ship"], [/\b(cafe )?the mann?or\b/i, "Manner Coffee, North Bund riverside"], [/\bwarehouse (no\.? ?)?3\b/i, "Warehouse No. 3 (3号仓库) restaurant"], [/\bshu ?y?a?n?fu\b[^,;]*/i, "SHUYANFU imperial banquet show"], [/\bvit[ai]l[ai]?ty bamboo towers?\b/i, "Tower of Vitality bamboo fountains (SKP)"], [/\btianfu (financial city )?twin towers\b/i, "Tianfu twin towers light show"], [/\byu ?y?u(an)? garden\b/i, "Yu Garden"], [/\bifs( mall)?\b/i, "IFS panda on the wall"], [/\bdji (hq|headquarters?)\b/i, "DJI Sky City HQ"], [/\bdrone food delivery\b/i, "Drone food delivery at Talent Park"], [/\bfutian (night )?market\b/i, "Shuiwei night market"], [/^(the )?bund\b(?! *\w)/i, "The Bund"], [/\bhuaqiang ?bei\b/i, "Huaqiangbei"]];
   const PART_HEAD = /^(early morning|morning|afternoon|evening|evening\s*\/\s*night|night|late night|dinner|lunch|breakfast|brunch)\s*:?\s*$/i;
   const PART_WORDS = { "early morning": "in the morning", morning: "in the morning", afternoon: "in the afternoon", evening: "in the evening", night: "in the evening", "late night": "in the evening", dinner: "for dinner", lunch: "for lunch", breakfast: "for breakfast", brunch: "for breakfast" };
   const LIST_HEAD = /\b(cafes?|caf[ée]s?|coffee|bakeries|bakery|shopping|shops?|perfumes?|restaurants?|food list|eats|bars|souvenirs?|list)\b/i;

@@ -2,6 +2,20 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-17 — the owner's own places located
+- Geocoded with OpenStreetMap (Nominatim) and checked against travel sources; appended to each city's places
+  (ids unchanged): Beijing Fangzhuanchang No. 69 (marked NOT halal – pork sauce); Shanghai Pain Chaud (256 Jianguo
+  Rd W), 1000 Trees (600 Moganshan Rd), Haichang Ocean Park (Lingang), The Louis LV ship (HKRI Taikoo Hui), North Bund
+  riverside, Manner Coffee riverside (国客滨江店), Warehouse No. 3 restaurant (新世界城店); Zhangjiajie 72 Qilou;
+  Chengdu IFS panda, Jinjiang river cruise (Dongmen Wharf), Jiaozi twin towers, SKP bamboo towers, SHUYANFU
+  (approximate, Dongjiao Memory); Shenzhen DJI Sky City, Talent Park drone delivery, Shuiwei night market.
+- Chengdu halal: The Sultan (Taikoo Li), Tianfanglou by Huangcheng Mosque, Qudamah (no location yet). Huangcheng
+  Mosque now has coordinates.
+- Plan import: nicknames for the owner's spellings (72 wonders, Highchung ocean park, LV giant wheel, The Manor,
+  Warehouse no 3, Shuyfu, Vitility bamboo towers, Tianfu twin towers, IFS, DJI HQ, drone food delivery, Futian
+  night market, Yuyu garden).
+- Not found: Taihu Town (Beijing), Cooscoos and 559 Coffee (Chengdu), "Fat old man" halal street.
+
 ## 2026-12-17 — distances from the hotel and city maps
 - Hotels & halal food tab: per city, "How far is everything from <hotel>?" — every sight, halal restaurant and mosque
   with coordinates, nearest first: straight-line distance, a band (walk / close / metro or taxi / far), the usual way

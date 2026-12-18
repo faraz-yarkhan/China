@@ -1096,6 +1096,39 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .day { scroll-margin-top: 64px; }
 .refresh { max-width: 1320px; margin: 28px auto 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 /* Printable Chinese "show this" cards (rendered off-screen, then saved as a PDF) */
+#citySheetsView { position: absolute; left: -10000px; top: 0; width: 794px; }
+.citysheet { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #17202B; padding: 30px 34px 24px; overflow: hidden; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }
+.citysheet .cs-in { font-size: 13px; line-height: 1.35; }
+.citysheet .han { font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.cs-top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 4px solid #B3302A; padding-bottom: .5em; margin-bottom: .8em; }
+.cs-city { font-size: 2.3em; font-weight: 700; color: #B3302A; line-height: 1.1; }
+.cs-city .han { color: #17202B; margin-left: .2em; }
+.cs-sub { font-size: 1.05em; color: #586373; margin-top: .2em; }
+.cs-brand { font-size: .8em; color: #586373; text-transform: uppercase; letter-spacing: .06em; }
+.cs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .8em; }
+.cs-box { border: 1px solid #E2DDD3; border-radius: 8px; padding: .6em .8em; background: #FBFAF7; }
+.cs-box h4, .cs-h { margin: 0 0 .35em; font-size: .95em; text-transform: uppercase; letter-spacing: .05em; color: #2E7D8C; }
+.cs-h { margin: .9em 0 .4em; }
+.cs-hotel { font-weight: 700; font-size: 1.1em; }
+.cs-zh { font-size: 1.55em; font-weight: 700; margin: .15em 0; line-height: 1.25; }
+.cs-note { font-size: .85em; color: #3D4652; margin-top: .3em; }
+.cs-list { margin: 0; padding-left: 1.1em; }
+.cs-list li { margin: .12em 0; }
+.cs-days { display: grid; grid-template-columns: 1fr 1fr; gap: .6em .8em; }
+.cs-day { border-left: 3px solid #B3302A; padding: .1em 0 .1em .6em; break-inside: avoid; }
+.cs-dayh { font-size: .95em; display: flex; gap: .4em; align-items: baseline; flex-wrap: wrap; }
+.cs-kind { font-size: .75em; color: #B3302A; border: 1px solid #F0C9C4; border-radius: 4px; padding: 0 .3em; }
+.cs-wx { margin-left: auto; color: #586373; font-size: .9em; }
+.cs-dtitle { font-weight: 600; font-size: .9em; margin: .1em 0 .2em; color: #3D4652; }
+.cs-tl { list-style: none; margin: 0; padding: 0; font-size: .86em; }
+.cs-tl li { display: flex; gap: .4em; margin: .05em 0; }
+.cs-tl li span { font-family: "IBM Plex Mono", ui-monospace, monospace; color: #586373; min-width: 3.2em; }
+.cs-tl li.cs-more { color: #586373; font-style: italic; }
+.cs-tbl { width: 100%; border-collapse: collapse; font-size: .86em; }
+.cs-tbl th { text-align: left; background: #F3EFE7; color: #3D4652; font-weight: 600; padding: .25em .4em; }
+.cs-tbl td { border-bottom: 1px solid #EEE9DF; padding: .22em .4em; vertical-align: top; }
+.cs-bottom { margin-top: .9em; }
+.cs-foot { margin-top: .9em; padding-top: .4em; border-top: 1px solid #E2DDD3; font-size: .75em; color: #586373; text-align: center; }
 #cnCardsView { position: absolute; left: -10000px; top: 0; width: 760px; }
 .cncard { width: 760px; height: 530px; box-sizing: border-box; background: #fff; color: #17202B; border: 6px solid #B3302A; border-radius: 18px; padding: 22px 30px 16px; display: flex; flex-direction: column; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }
 .cncard .cn-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; color: #586373; border-bottom: 2px solid #F7E4E1; padding-bottom: 6px; }
@@ -1308,6 +1341,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
     <button type="button" class="btn print-btn" data-pdf>📄 Download itinerary as PDF</button>
     <button type="button" class="btn print-btn" data-xlsx>📊 Download itinerary as Excel</button>
     <button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards to show drivers & staff (PDF)</button>
+    <button type="button" class="btn print-btn" data-citysheets>🗺 One-page city summaries (PDF)</button>
     <button type="button" class="btn" data-save>⬇ Save offline copy (iPhone &amp; Android)</button>
     <button type="button" class="btn" data-importplan>📂 Load a proposed plan (Excel, HTML or text file)</button>
     <input type="file" id="planFile" accept=".xlsx,.csv,.tsv,.txt,.md,.html,.htm,text/html,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>

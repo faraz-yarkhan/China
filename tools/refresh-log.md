@@ -2,6 +2,13 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-18 — one-page city summaries (PDF)
+- New download "🗺 One-page city summaries (PDF)" (left rail, and next to the other downloads under the plan):
+  one A4 page per city visit — hotel (Chinese address for drivers, metro, GPS), getting in & out (train/flight
+  times, airport ↔ hotel DiDi time and fare, station/airport names in Chinese), each day at a glance with weather,
+  places on the plan with distance/how to get there/cost, nearest halal food and mosque, emergency numbers, ride
+  app, exchange rate and the halal phrase. Type shrinks to fit one page. Works on claude.ai via downloads.
+
 ## 2026-12-17 — manual day edits recalculate travel, headings and maps
 - Every item with a location now shows distance and travel time from the previous stop (sights included), and a
   "⚠ only N min to get here" badge when the gap is shorter than the trip (`dayHops`).

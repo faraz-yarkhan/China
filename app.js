@@ -2489,7 +2489,7 @@ Request: ${txt.trim()}`;
         <div class="fact"><b>${state.pace === "relaxed" ? "Relaxed" : "Balanced"}</b><span>Pace</span></div>
       </div>
       <div class="notes">${notes.map(([k, t, h]) => `<div class="note ${k}"><b class="tag">${t}</b><span>${h}</span></div>`).join("")}</div>
-      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards (PDF)</button><button type="button" class="btn" data-importplan>📂 Load a plan (Excel, HTML or text)</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
+      <div class="actions"><button type="button" class="btn print-btn" data-print>🖨 Print itinerary & info (${plan.days.length + 5} pages)</button><button type="button" class="btn print-btn" data-pdf>📄 Download PDF</button><button type="button" class="btn print-btn" data-xlsx>📊 Download Excel</button><button type="button" class="btn print-btn" data-cncards>🀄 Chinese cards (PDF)</button><button type="button" class="btn print-btn" data-citysheets>🗺 One page per city (PDF)</button><button type="button" class="btn" data-importplan>📂 Load a plan (Excel, HTML or text)</button><button type="button" class="btn" data-save>⬇ Save offline copy</button><button type="button" class="btn" id="copyPlan">Copy itinerary as text</button></div>
     </div>`;
 
     const tabs = `<div class="tabs" role="tablist">
@@ -4045,6 +4045,122 @@ ${pv}
     }
   }
 
+  /* ---------- One page per city: a high-level, printable summary for quick reference (PDF) ----------
+     Hotel (in Chinese for drivers), getting in and out, each day at a glance, the places on the plan with
+     distances, the nearest halal food and mosque, and emergency numbers. Shrinks to fit one A4 page. */
+  let sheetsBusy = false;
+  function citySheetHTML(seg, plan, segNo, segAll) {
+    const city = seg.city, id = city.id, idx = seg.days.map((d) => plan.days.indexOf(d));
+    const first = idx[0], last = idx[idx.length - 1], nights = seg.days.filter((d) => d.kind !== "depart").length;
+    const h = userHotel(city), hotelName = h ? h.name : city.stay.area;
+    const zhAddr = state.hotelZh && state.hotelZh[id] ? String(state.hotelZh[id]).trim() : "";
+    const H = hotelPoint(city);
+    const dates = (k) => plan.days[k].date ? fmtDate(plan.days[k].date) : "";
+    const range = `Day ${first + 1}${last > first ? "–" + (last + 1) : ""}${dates(first) ? " · " + dates(first) + (last > first ? " – " + dates(last) : "") : ""}`;
+    const strip = (t) => String(t).replace(/<[^>]+>/g, "");
+    // getting in and out: the travel/flight steps on the first day here and on the day you leave
+    const moves = [];
+    const travelOf = (k, label) => { if (k < 0 || k >= plan.days.length) return; timelineFor(plan.days[k], k).filter((x) => (x.k === "travel" || x.k === "flight") && !/^(travel to|back to)/i.test(x.title) && !/ outing|back to /i.test(x.title)).forEach((x) => moves.push([label, `${hhmm(x.start)}${x.end > x.start ? "–" + hhmm(x.end) : ""}`, x.title])); };
+    travelOf(first, "Arrive");
+    const leaveDay = plan.days[last].kind === "depart" ? last : last + 1;
+    if (leaveDay !== first) travelOf(leaveDay, "Leave");
+    const F = state.flights || {};
+    const apName = (cid) => (SYD_FLIGHTS[cid] ? SYD_FLIGHTS[cid].airport : CITIES[cid].name + " airport");
+    if (plan.days[first].kind === "arrival" && !moves.some((m) => m[0] === "Arrive")) moves.unshift(["Arrive", F.inTime ? "lands " + F.inTime : "", `${F.inNo ? F.inNo + " · " : ""}fly in to ${apName(plan.days[first].flyIn || id)}${F.inTime ? "" : " — add your landing time in the planner"}`]);
+    if (plan.days[last].kind === "depart" && !moves.some((m) => m[0] === "Leave")) moves.push(["Leave", F.outTime ? "take-off " + F.outTime : "", `${F.outNo ? F.outNo + " · " : ""}fly home from ${apName(plan.days[last].flyOut || id)} — be at the airport 3 h before`]);
+    const ride = airportRide(id, city);
+    const stops = (CN_STOPS[id] || []).slice(0, 4);
+    // each day at a glance
+    const dayRows = seg.days.map((d) => {
+      const k = plan.days.indexOf(d), x = wxData(d);
+      const items = timelineFor(d, k).filter((it) => !/^(free time|coffee or tea break|easy evening|back to the hotel)/i.test(it.title) && it.k !== "rest");
+      const shown = items.slice(0, 14);
+      return `<div class="cs-day"><div class="cs-dayh"><b>Day ${k + 1}</b>${d.date ? " · " + esc(fmtDate(d.date)) : ""}${KIND[d.kind] ? ` <span class="cs-kind">${KIND[d.kind]}</span>` : ""}${x ? `<span class="cs-wx">${x.w.icon} ${Math.round(x.w.hi)}° / ${Math.round(x.w.lo)}°</span>` : ""}</div>
+        <div class="cs-dtitle">${esc(dayTitle(d, k))}</div>
+        <ol class="cs-tl">${shown.map((it) => `<li><span>${hhmm(it.start)}</span>${it.icon || TL_ICON[it.k] || "•"} ${esc(it.title)}</li>`).join("")}${items.length > shown.length ? `<li class="cs-more">+${items.length - shown.length} more — see the full itinerary</li>` : ""}</ol></div>`;
+    }).join("");
+    // places on the plan here, with distances from the hotel
+    const onPlan = cityPoints(city).pts.filter((p) => p.kind === "sight" && p.days.some((n) => idx.indexOf(n - 1) >= 0));
+    const placeRows = onPlan.map((p) => {
+      const pl = (city.places || []).filter((q) => q.id === p.id)[0] || {};
+      return `<tr><td><b>${esc(p.n.split(/[:(]/)[0].trim())}</b>${p.zh ? ` <span class="han">${esc(p.zh)}</span>` : ""}</td><td>${distTxt(p.d)}</td><td>${esc(p.go.mode)}${p.go.mins ? " ~" + dur(p.go.mins) : ""}</td><td>${esc(pl.c || "")}</td><td>day ${p.days.filter((n) => idx.indexOf(n - 1) >= 0).join(", ")}</td></tr>`;
+    }).join("");
+    const eat = eatNear(city, H.ll, 3), mosque = (city.mosques || []).filter((m) => m.ll).map((m) => ({ m, d: km(H.ll, m.ll) })).sort((a, b) => a.d - b.d)[0];
+    const rate = AUD_RATE[city.cur];
+    const emerg = city.region === "mainland" ? "Police 110 · Ambulance 120 · Fire 119" : "Police / ambulance / fire 999";
+    return `<div class="citysheet"><div class="cs-in">
+      <div class="cs-top"><div><div class="cs-city">${esc(city.name)} <span class="han">${esc(city.zh)}</span></div><div class="cs-sub">${esc(range)} · ${nights} night${nights === 1 ? "" : "s"}${segAll > 1 ? ` · page ${segNo} of ${segAll}` : ""}</div></div><div class="cs-brand">China trip · city summary</div></div>
+      <div class="cs-grid">
+        <div class="cs-box"><h4>🏨 ${h ? "Your hotel" : "Where to stay"}</h4>
+          <div class="cs-hotel">${esc(enOf(hotelName))}</div>
+          ${zhAddr || zhOf(hotelName) ? `<div class="cs-zh han">${esc(zhAddr || zhOf(hotelName))}</div>` : `<div class="cs-note">Add the hotel's Chinese address in the planner (step 2) to print it here for drivers.</div>`}
+          <div class="cs-note">${H.m ? "Metro: " + esc(H.m) + " · " : ""}${H.ll ? `GPS ${H.ll[0].toFixed(5)}, ${H.ll[1].toFixed(5)}` : ""}</div>
+          <div class="cs-note">请带我去这个地址 — Please take me to this address</div></div>
+        <div class="cs-box"><h4>🚄 Getting in &amp; out</h4>
+          ${moves.length ? `<ul class="cs-list">${moves.map((m) => `<li><b>${m[0]}</b> ${m[1]} · ${esc(m[2])}</li>`).join("")}</ul>` : `<div class="cs-note">No train or flight times yet — add them in the planner.</div>`}
+          ${ride ? `<div class="cs-note"><b>✈ ${esc(ride.ap.code)} ↔ hotel:</b> ${esc(ride.short)}</div>` : ""}
+          ${stops.length ? `<div class="cs-note">${stops.map((x) => `${esc(x[0].replace(/ (International )?(Railway Station|Airport)$/, (all, a, b) => b === "Airport" ? " Airport" : " Stn"))} <span class="han">${esc(x[1])}</span>`).join(" · ")}</div>` : ""}</div>
+      </div>
+      <h4 class="cs-h">📅 Day by day</h4>
+      <div class="cs-days">${dayRows}</div>
+      ${placeRows ? `<h4 class="cs-h">📍 Places on your plan — distance from the hotel</h4><table class="cs-tbl"><thead><tr><th>Place</th><th>Distance</th><th>Getting there</th><th>Cost</th><th>When</th></tr></thead><tbody>${placeRows}</tbody></table>` : ""}
+      <div class="cs-grid cs-bottom">
+        <div class="cs-box"><h4>🍽 Halal food near the hotel</h4><ul class="cs-list">${eat.located.map((x) => `<li>${esc(x.n)} · ${distTxt(x.d)}</li>`).join("") || `<li>${esc(strip(city.halalTip || ""))}</li>`}</ul>
+          ${mosque ? `<div class="cs-note">🕌 ${esc(mosque.m.n)} · ${distTxt(mosque.d)}</div>` : ""}
+          <div class="cs-note han">我是穆斯林，只吃清真食品 — I'm Muslim and only eat halal food</div></div>
+        <div class="cs-box"><h4>☎ Good to know</h4><ul class="cs-list">
+          <li><b>Emergency:</b> ${emerg}${isAU() ? " · Australian consular 24 h: +61 2 6261 3305" : ""}</li>
+          <li><b>Getting around:</b> ${city.metro ? "Metro + " : ""}${esc(city.ride === "DiDi" ? "DiDi (in Alipay)" : city.ride)}</li>
+          <li><b>Money:</b> ${esc(city.cur)}1 ≈ A$${rate ? rate.toFixed(3) : "?"}${city.region === "mainland" ? " · Alipay / WeChat Pay everywhere" : ""}</li>
+          ${(city.night || [])[0] ? `<li><b>Evening idea:</b> ${esc(strip(city.night[0]))}</li>` : ""}</ul></div>
+      </div>
+      <div class="cs-foot">China & Hong Kong Trip Planner · times and prices are estimates — check the full itinerary for details</div>
+    </div></div>`;
+  }
+  // Shrink the type on each sheet until it fits one A4 page
+  function fitCitySheets(holder) {
+    Array.prototype.forEach.call(holder.querySelectorAll(".citysheet"), (sh) => {
+      const inner = sh.querySelector(".cs-in");
+      let size = 13;
+      inner.style.fontSize = size + "px";
+      while (inner.scrollHeight > sh.clientHeight - 2 && size > 7.5) { size -= 0.5; inner.style.fontSize = size + "px"; }
+    });
+  }
+  async function makeCitySheets() {
+    if (sheetsBusy) return;
+    if (!lastPlan) { toast("Build your itinerary first, then download the city summaries."); return; }
+    sheetsBusy = true;
+    let holder = null;
+    try {
+      if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }
+      toast("Making your city summaries… (needs internet the first time)");
+      for (const src of PDF_LIBS) await loadScript(src);
+      if (!window.html2canvas || !window.jspdf) throw new Error("libs");
+      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* fonts optional */ } }
+      const segs = citySegments(lastPlan);
+      holder = document.createElement("div");
+      holder.id = "citySheetsView";
+      holder.innerHTML = segs.map((sg, k) => citySheetHTML(sg, lastPlan, k + 1, segs.length)).join("");
+      document.body.appendChild(holder);
+      fitCitySheets(holder);
+      const pages = holder.querySelectorAll(".citysheet");
+      const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+      for (let k = 0; k < pages.length; k++) {
+        toast(`Making your city summaries… ${Math.round((k / pages.length) * 100)}%`);
+        const cv = await window.html2canvas(pages[k], { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+        if (k > 0) pdf.addPage();
+        pdf.addImage(cv.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, 297);
+      }
+      const names = segs.map((sg) => sg.city.name).filter((v, k, a) => a.indexOf(v) === k);
+      await offerFile(pdf.output("blob"), `China trip city summaries (${names.join(", ")}).pdf`, "City summaries", "One A4 page per city — print them or keep the PDF on your phone.");
+    } catch (e) {
+      toast("Couldn't make the city summaries — check your internet connection and try again.");
+    } finally {
+      if (holder && holder.parentNode) holder.parentNode.removeChild(holder);
+      sheetsBusy = false;
+    }
+  }
+
   /* ---------- Load a proposed plan from a file ----------
      An edited Excel export (or any table with Day / City / Time / Activity columns) sets the route, the start date
      and each day's timeline exactly. A text, CSV or Markdown plan sets the route ("Beijing 3 nights"), the start date
@@ -5082,6 +5198,7 @@ ${pv}
     if (e.target.closest("[data-pdf]")) makePDF();
     if (e.target.closest("[data-xlsx]")) makeExcel();
     if (e.target.closest("[data-cncards]")) makeCnCards();
+    if (e.target.closest("[data-citysheets]")) makeCitySheets();
     if (e.target.closest("[data-closehelp]")) { const h = $("#printHelp"); if (h) h.hidden = true; }
     if (e.target.closest("[data-pvscreen]")) { const h = $("#printHelp"); if (h) h.hidden = true; showPrintLayout(true); }
     if (e.target.closest("[data-pvexit]")) showPrintLayout(false);

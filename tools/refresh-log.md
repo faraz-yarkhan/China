@@ -2,6 +2,15 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-19 — notes lines on printed pages
+- Five ruled "✎ Notes" lines at the foot of: the at-a-glance overview and every day page (print, offline copies and
+  their PDF), each day and the at-a-glance table in the planner's PDF, each one-page city summary, and under each
+  day in the Excel itinerary (those rows are skipped when an edited Excel file is loaded back).
+- The print overview is now one page: the trip notes & advice list moved to its own page.
+- Day pages built from your own plan no longer print an empty "Details & directions" heading.
+- Planner PDF: the at-a-glance heading, table and notes stay together (all of the glance box is placed; tighter table).
+- Offline copies shrink an over-full print page to fit before printing / making the PDF, like the planner does.
+
 ## 2026-12-19 — offline copies can be printed, saved as PDF and edited by whoever receives them
 - "Save offline copy" files now carry a toolbar and a small self-contained script (`offlineRuntime`, written into
   the file): 🖨 Print (the A4 print layout, works offline), 📄 Save as PDF (html2canvas + jsPDF from cdnjs; falls

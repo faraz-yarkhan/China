@@ -1096,6 +1096,14 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .day { scroll-margin-top: 64px; }
 .refresh { max-width: 1320px; margin: 28px auto 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 /* Printable Chinese "show this" cards (rendered off-screen, then saved as a PDF) */
+.pv-lines, .pdf-lines, .cs-lines { margin-top: 10px; break-inside: avoid; }
+.pv-lines b, .pdf-lines b, .cs-lines b { display: block; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #586373); }
+.pv-lines span, .pdf-lines span, .cs-lines span { display: block; height: 2.3em; border-bottom: 1px solid #B4BEC8; }
+.pv-lines b { font-size: .8em; }
+.pdf-lines span { height: 26px; }
+.cs-lines { margin-top: .8em; } .cs-lines b { font-size: .8em; color: #2E7D8C; } .cs-lines span { height: 1.9em; }
+#out .pdf-lines { display: none; } #pdfView .pdf-lines { display: block; }
+#pdfView .glance table { font-size: 11px; } #pdfView .glance th, #pdfView .glance td { padding-top: 3px; padding-bottom: 3px; }
 #citySheetsView { position: absolute; left: -10000px; top: 0; width: 794px; }
 .citysheet { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #17202B; padding: 30px 34px 24px; overflow: hidden; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }
 .citysheet .cs-in { font-size: 13px; line-height: 1.35; }

@@ -1096,6 +1096,14 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .day { scroll-margin-top: 64px; }
 .refresh { max-width: 1320px; margin: 28px auto 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 /* Printable Chinese "show this" cards (rendered off-screen, then saved as a PDF) */
+.pv-lines, .pdf-lines, .cs-lines { margin-top: 10px; break-inside: avoid; }
+.pv-lines b, .pdf-lines b, .cs-lines b { display: block; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #586373); }
+.pv-lines span, .pdf-lines span, .cs-lines span { display: block; height: 2.3em; border-bottom: 1px solid #B4BEC8; }
+.pv-lines b { font-size: .8em; }
+.pdf-lines span { height: 26px; }
+.cs-lines { margin-top: .8em; } .cs-lines b { font-size: .8em; color: #2E7D8C; } .cs-lines span { height: 1.9em; }
+#out .pdf-lines { display: none; } #pdfView .pdf-lines { display: block; }
+#pdfView .glance table { font-size: 11px; } #pdfView .glance th, #pdfView .glance td { padding-top: 3px; padding-bottom: 3px; }
 #citySheetsView { position: absolute; left: -10000px; top: 0; width: 794px; }
 .citysheet { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #17202B; padding: 30px 34px 24px; overflow: hidden; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }
 .citysheet .cs-in { font-size: 13px; line-height: 1.35; }
@@ -5831,6 +5839,8 @@ Request: ${txt.trim()}`;
     return `<tr><th><b>${when.label}</b><br>${esc(s.when || when.time)}</th><td>${b}</td></tr>`;
   }
 
+  // Five ruled lines for handwritten notes, at the foot of printed pages
+  const notesLines = (cls) => `<div class="${cls || "pv-lines"}"><b>✎ Notes</b>${"<span></span>".repeat(5)}</div>`;
   function buildPrintView(plan, c) {
     let pv = $("#printView");
     if (!pv) { pv = document.createElement("div"); pv.id = "printView"; pv.setAttribute("aria-hidden", "true"); document.body.appendChild(pv); }
@@ -5842,10 +5852,12 @@ Request: ${txt.trim()}`;
     pages.push(`${head(`${state.days}-day trip`, c.startD ? fmtDate(c.startD) + " – " + fmtDate(c.endD) : "")}
       <p class="pv-route">${esc(routeTxt)}</p>
       <p class="pv-meta">${esc(refreshLine())}</p>
-      <ul class="pv-notes">${c.notes.filter((n) => n[1] !== "Example").map(([, t, h]) => `<li><b>${t}:</b> ${plain(h)}</li>`).join("")}</ul>
       <table class="pv-tbl"><thead><tr><th>Day</th><th>City</th><th>Plan</th></tr></thead><tbody>
       ${plan.days.map((d, i) => `<tr><td>${i + 1}${d.date ? "<br>" + fmtDate(d.date) : ""}</td><td>${esc(d.city.name)}</td><td>${esc(dayTitle(d, i))}</td></tr>`).join("")}
-      </tbody></table>`);
+      </tbody></table>${notesLines()}`);
+    // 1a. Trip notes & advice (its own page, so the overview stays one page)
+    const advice = c.notes.filter((n) => n[1] !== "Example");
+    if (advice.length) pages.push(`${head("Trip notes & advice")}<ul class="pv-notes">${advice.map(([, t, h]) => `<li><b>${t}:</b> ${plain(h)}</li>`).join("")}</ul>`);
 
     // 1b. Route map
     pages.push(`${head("Route map")}<div class="pv-map">${plan.map.svg}</div><div class="map-legend">${plan.map.legend}</div>
@@ -5862,9 +5874,10 @@ Request: ${txt.trim()}`;
         ${d.date ? `<p class="pv-meta">🌤 ${esc(wxPlain(d))}</p>` : ""}
         ${firstInCity ? `<p class="pv-stay"><b>Stay:</b> ${userHotel(d.city) ? esc(stayName(d.city)) + " (your hotel)" : esc(d.city.stay.area) + " — e.g. " + esc(hotel.n)}. <b>Halal near hotel:</b> ${esc(eatNear(d.city, stayLL(d.city), 2).located.map((h) => h.n).join("; ") || d.city.halalTip)}</p>` : ""}
         <table class="pv-tl"><tbody>${timelineFor(d, i).map((x) => `<tr class="k-${x.k}"><td class="pv-t">${hhmm(x.start)}${x.end > x.start ? "–" + hhmm(x.end) : ""}</td><td>${x.icon || TL_ICON[x.k] || ""} <b>${esc(x.title)}</b>${x.note ? ` <span class="pv-meta">— ${esc(x.note)}</span>` : ""}</td></tr>`).join("")}</tbody></table>
-        <h2>Details & directions</h2>
-        <table class="pv-day"><tbody>${d.slots.filter((s) => s.type !== "act" || !isEdited(d, i) || timelineFor(d, i).some((x) => x.pid === s.p.id)).map((s) => pvSlot(s, d)).join("")}</tbody></table>
-        ${d.back && d.kind !== "depart" ? `<p class="pv-meta"><b>Back to the hotel:</b> ${plain(d.back.text)}</p>` : ""}`);
+        ${(() => { const sl = d.slots.filter((s) => s.type !== "act" || !isEdited(d, i) || timelineFor(d, i).some((x) => x.pid === s.p.id)); return sl.length ? `<h2>Details & directions</h2>
+        <table class="pv-day"><tbody>${sl.map((s) => pvSlot(s, d)).join("")}</tbody></table>` : ""; })()}
+        ${d.back && d.kind !== "depart" ? `<p class="pv-meta"><b>Back to the hotel:</b> ${plain(d.back.text)}</p>` : ""}
+        ${notesLines()}`);
     });
 
     // 3. Key information
@@ -6011,6 +6024,15 @@ Request: ${txt.trim()}`;
         var ov = pages[0] ? $$("tr", pages[0]).filter(function (tr) { var c = tr.firstElementChild; return c && new RegExp("^" + n + "(?!\\d)").test(clean(c.textContent)); })[0] : null;
         if (ov && title && ov.lastElementChild) ov.lastElementChild.textContent = title;
       });
+      fit();
+    }
+    // Shrink the type on any print page that would run over one A4 page (as the planner does)
+    function fit() {
+      var view = $("#printView"); if (!view) return;
+      view.classList.add("measuring");
+      var limit = 272 * 3.7795;
+      $$("section.pv-page", view).forEach(function (pg) { var size = 11; pg.style.fontSize = size + "pt"; while (pg.scrollHeight > limit && size > 5.5) { size -= 0.25; pg.style.fontSize = size + "pt"; } });
+      view.classList.remove("measuring");
     }
     function rowControls(on) {
       $$(".off-del, .off-add").forEach(function (b) { b.parentNode.removeChild(b); });
@@ -6405,6 +6427,10 @@ ${pv}
       if (d.back && d.kind !== "depart" && !items.some((x) => /^Back to the hotel/.test(x.title))) {
         ws.mergeCells(r, 2, r, 9); const br = ws.getRow(r); br.getCell(2).value = "🏨 Back to the hotel: " + xlText(d.back.text); br.getCell(2).font = xlFont({ size: 9, color: { argb: XL.muted } }); br.getCell(2).alignment = { wrapText: true }; br.getCell(1).fill = xlFill(XL.sealSoft); xlFit(ws, br); r++;
       }
+      {
+        ws.mergeCells(r, 2, r, 9); const nh = ws.getRow(r); nh.getCell(2).value = "✎ Notes"; nh.getCell(2).font = xlFont({ size: 9, bold: true, color: { argb: XL.muted } }); nh.height = 16; r++;
+        for (let k = 0; k < 5; k++) { ws.mergeCells(r, 2, r, 9); const nr = ws.getRow(r); nr.height = 20; nr.getCell(2).border = { bottom: { style: "thin", color: { argb: "FFB4BEC8" } } }; r++; }
+      }
       ws.getRow(r).height = 10;
       if (i < plan.days.length - 1) ws.getRow(r).addPageBreak();
       r++;
@@ -6708,6 +6734,7 @@ ${pv}
           <li><b>Money:</b> ${esc(city.cur)}1 ≈ A$${rate ? rate.toFixed(3) : "?"}${city.region === "mainland" ? " · Alipay / WeChat Pay everywhere" : ""}</li>
           ${(city.night || [])[0] ? `<li><b>Evening idea:</b> ${esc(strip(city.night[0]))}</li>` : ""}</ul></div>
       </div>
+      ${notesLines("cs-lines")}
       <div class="cs-foot">China & Hong Kong Trip Planner · times and prices are estimates — check the full itinerary for details</div>
     </div></div>`;
   }
@@ -6846,6 +6873,7 @@ ${pv}
       const row = rows[r] || [];
       const dv = row[col.day];
       const rowText = row.map(cellText).filter((x, k, arr) => x && arr.indexOf(x) === k).join(" · ");
+      if (/^✎\s*notes\b/i.test(rowText.trim())) continue; // the printed note lines under each day
       if (/^\s*day\s*\d{1,2}\s*$/i.test(cellText(dv)) && col.start != null && cellText(row[col.start]).length > 8 && cellMinutes(row[col.start]) == null) {
         const bn = +cellText(dv).replace(/\D+/g, "");
         out.bands[bn] = cityIn(cellText(row[col.start]).split(/—/)[0]) || cityIn(rowText);
@@ -7563,12 +7591,15 @@ ${pv}
     clone.querySelectorAll(".tabs, .actions, .ask, .maplinks, .lmap-wrap, [data-tledit], .map-legend .btn, .tl-edit, .opts-more summary, script").forEach((n) => n.parentNode.removeChild(n));
     clone.querySelectorAll("[role=tabpanel][hidden]").forEach((n) => n.removeAttribute("hidden"));
     clone.querySelectorAll("details").forEach((n) => n.setAttribute("open", ""));
+    clone.querySelectorAll("article.day .day-body").forEach((b) => b.insertAdjacentHTML("beforeend", notesLines("pdf-lines")));
+    const gl = clone.querySelector("#glanceBox");
+    if (gl) gl.insertAdjacentHTML("beforeend", notesLines("pdf-lines"));
     holder.appendChild(clone);
     document.body.appendChild(holder);
     // The blocks to place on pages, in reading order; headings stay with what follows
     const blocks = [holder.querySelector(".mast")];
     Array.prototype.forEach.call(clone.children, (el) => {
-      if (el.getAttribute("role") === "tabpanel" || el.id === "glanceBox") Array.prototype.forEach.call(el.children, (k) => { if (k.id === "glanceBox") blocks.push(k.firstElementChild); else blocks.push(k); });
+      if (el.getAttribute("role") === "tabpanel" || el.id === "glanceBox") Array.prototype.forEach.call(el.children, (k) => { if (k.id === "glanceBox") Array.prototype.forEach.call(k.children, (g) => blocks.push(g)); else blocks.push(k); });
       else blocks.push(el);
     });
     return { holder, blocks: blocks.filter((b) => b && b.offsetHeight > 0) };

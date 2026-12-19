@@ -2515,6 +2515,7 @@ Request: ${txt.trim()}`;
           ${day.slots.map((s) => slotHTML(s, day)).join("")}
           ${day.back && day.kind !== "depart" ? `<div class="back"><b>Back to the hotel:</b> ${day.back.text}</div>` : ""}
           ${googleDayLink(day) ? `<div class="maplinks"><a href="${googleDayLink(day)}" target="_blank" rel="noopener">🗺 Open this day's route in Google Maps ↗</a><a href="#" data-tab="map" data-mapday-open="${i}">See it on the map</a></div>` : ""}
+          ${dayNotesHTML(i)}
         </div></article>`;
     });
 
@@ -3369,8 +3370,129 @@ Request: ${txt.trim()}`;
     return `<tr><th><b>${when.label}</b><br>${esc(s.when || when.time)}</th><td>${b}</td></tr>`;
   }
 
-  // Five ruled lines for handwritten notes, at the foot of printed pages
-  const notesLines = (cls) => `<div class="${cls || "pv-lines"}"><b>✎ Notes</b>${"<span></span>".repeat(5)}</div>`;
+  /* ---------- My notes: typed lines on each day (5 to start, up to 20), printed and exported with the day ---------- */
+  const NOTE_MIN = 5, NOTE_MAX = 20, NOTE_LEN = 300;
+  // The lines shown on screen for day i (always 5–20, blanks included)
+  function dayNotes(i) {
+    const a = (state.dayNotes && state.dayNotes[String(i + 1)]) || [];
+    const out = a.slice(0, NOTE_MAX).map((x) => String(x == null ? "" : x).slice(0, NOTE_LEN));
+    while (out.length < NOTE_MIN) out.push("");
+    return out;
+  }
+  // The lines to print: what was typed, without trailing blanks, padded to 5 ruled lines for handwriting
+  function notesForPrint(i) {
+    if (i == null) return [];
+    const a = dayNotes(i).map((x) => x.trim());
+    while (a.length && !a[a.length - 1]) a.pop();
+    return a;
+  }
+  const hasNotes = (i) => notesForPrint(i).length > 0;
+  function setDayNotes(i, lines) {
+    state.dayNotes = state.dayNotes || {};
+    const a = lines.slice(0, NOTE_MAX).map((x) => String(x || "").slice(0, NOTE_LEN));
+    if (a.length <= NOTE_MIN && a.every((x) => !x.trim())) delete state.dayNotes[String(i + 1)];
+    else state.dayNotes[String(i + 1)] = a;
+  }
+  function noteInput(i, k, t) {
+    return `<input type="text" class="dn-line" data-dn="${i}" data-k="${k}" value="${esc(t)}" maxlength="${NOTE_LEN}" autocomplete="off" aria-label="Day ${i + 1}, note line ${k + 1}"${k === 0 ? ' placeholder="Type a note for this day"' : ""}>`;
+  }
+  function dayNotesHTML(i) {
+    const a = dayNotes(i);
+    return `<div class="dnotes" data-dnbox="${i}"><div class="dn-head"><b>✎ My notes</b><span class="dn-count">${a.length} of ${NOTE_MAX} lines</span></div>
+      <div class="dn-lines">${a.map((t, k) => noteInput(i, k, t)).join("")}</div>
+      <button type="button" class="dn-add" data-dnadd="${i}"${a.length >= NOTE_MAX ? " hidden" : ""}>+ Add a line</button></div>`;
+  }
+  // Read the box on screen back into the plan, then update the print layout's lines for that day
+  let noteTimer = null;
+  function readNotesBox(i) {
+    const box = document.querySelector(`[data-dnbox="${i}"]`);
+    if (!box) return;
+    setDayNotes(i, Array.prototype.map.call(box.querySelectorAll(".dn-line"), (x) => x.value));
+    const n = box.querySelectorAll(".dn-line").length;
+    const c = box.querySelector(".dn-count"); if (c) c.textContent = `${n} of ${NOTE_MAX} lines`;
+    const add = box.querySelector(".dn-add"); if (add) add.hidden = n >= NOTE_MAX;
+    persist();
+    const pl = document.querySelector(`#printView .pv-lines[data-dn="${i}"]`);
+    if (pl) pl.outerHTML = notesLines("pv-lines", i);
+    clearTimeout(noteTimer); noteTimer = setTimeout(fitPrintPages, 800);
+  }
+  function addNoteLine(i, after, text) {
+    const box = document.querySelector(`[data-dnbox="${i}"]`);
+    if (!box) return null;
+    const list = box.querySelector(".dn-lines"), all = box.querySelectorAll(".dn-line");
+    if (all.length >= NOTE_MAX) return null;
+    list.insertAdjacentHTML("beforeend", noteInput(i, all.length, ""));
+    // shift the text down so the new empty line sits right after `after`
+    const now = Array.prototype.slice.call(box.querySelectorAll(".dn-line"));
+    const at = after == null ? now.length - 1 : after + 1;
+    for (let k = now.length - 1; k > at; k--) now[k].value = now[k - 1].value;
+    now[at].value = text || "";
+    return now[at];
+  }
+  function bindNotes(out) {
+    out.addEventListener("input", (e) => { const t = e.target.closest(".dn-line"); if (t) readNotesBox(+t.dataset.dn); });
+    out.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-dnadd]"); if (!b) return;
+      const i = +b.dataset.dnadd;
+      const inp = addNoteLine(i, null); readNotesBox(i);
+      if (inp) inp.focus(); else toast(`Up to ${NOTE_MAX} lines per day.`);
+    });
+    out.addEventListener("keydown", (e) => {
+      const t = e.target.closest(".dn-line"); if (!t) return;
+      const i = +t.dataset.dn, box = t.closest(".dnotes"), lines = Array.prototype.slice.call(box.querySelectorAll(".dn-line")), k = lines.indexOf(t);
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const caret = t.selectionStart == null ? t.value.length : t.selectionStart;
+        const tail = t.value.slice(caret);
+        if (k < lines.length - 1 && !tail && !lines[lines.length - 1].value) { lines[k + 1].focus(); return; }
+        if (lines.length >= NOTE_MAX) { if (k < lines.length - 1) lines[k + 1].focus(); else toast(`That's the last line — up to ${NOTE_MAX} lines per day.`); return; }
+        t.value = t.value.slice(0, caret);
+        const inp = addNoteLine(i, k, tail);
+        readNotesBox(i);
+        if (inp) { inp.focus(); try { inp.setSelectionRange(0, 0); } catch (err) { /* some inputs refuse */ } }
+      } else if (e.key === "Backspace" && !t.value && k > 0 && (t.selectionStart || 0) === 0) {
+        e.preventDefault();
+        const prev = lines[k - 1];
+        if (lines.length > NOTE_MIN) { t.parentNode.removeChild(t); renumberNotes(box); }
+        prev.focus(); try { prev.setSelectionRange(prev.value.length, prev.value.length); } catch (err) { /* ignore */ }
+        readNotesBox(i);
+      } else if (e.key === "ArrowDown" && k < lines.length - 1) { e.preventDefault(); lines[k + 1].focus(); }
+      else if (e.key === "ArrowUp" && k > 0) { e.preventDefault(); lines[k - 1].focus(); }
+    });
+    out.addEventListener("paste", (e) => {
+      const t = e.target.closest(".dn-line"); if (!t) return;
+      const txt = (e.clipboardData || window.clipboardData || { getData: () => "" }).getData("text");
+      if (!/[\r\n]/.test(txt)) return;
+      e.preventDefault();
+      const i = +t.dataset.dn, box = t.closest(".dnotes");
+      const parts = txt.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+      const caret = t.selectionStart == null ? t.value.length : t.selectionStart, end = t.selectionEnd == null ? caret : t.selectionEnd;
+      const head = t.value.slice(0, caret), rest = t.value.slice(end);
+      let lines = Array.prototype.slice.call(box.querySelectorAll(".dn-line")), k = lines.indexOf(t);
+      t.value = head + parts[0];
+      let last = t, lost = 0;
+      parts.slice(1).forEach((p) => {
+        lines = Array.prototype.slice.call(box.querySelectorAll(".dn-line"));
+        const idx = lines.indexOf(last);
+        // fill the next line if it's empty, otherwise insert a new one
+        if (idx < lines.length - 1 && !lines[idx + 1].value) { lines[idx + 1].value = p; last = lines[idx + 1]; }
+        else { const inp = addNoteLine(i, idx, p); if (inp) last = inp; else lost++; }
+      });
+      if (rest) last.value += rest;
+      readNotesBox(i);
+      last.focus();
+      if (lost) toast(`Only ${NOTE_MAX} lines fit on a day — ${lost} line${lost > 1 ? "s" : ""} didn't fit.`);
+    });
+  }
+  function renumberNotes(box) {
+    Array.prototype.forEach.call(box.querySelectorAll(".dn-line"), (x, k) => { x.dataset.k = k; x.setAttribute("aria-label", `Day ${+x.dataset.dn + 1}, note line ${k + 1}`); if (k === 0) x.placeholder = "Type a note for this day"; else x.removeAttribute("placeholder"); });
+  }
+  // Ruled lines for notes at the foot of printed pages: a day's typed notes first, then blank lines (at least 5 in all)
+  const notesLines = (cls, i) => {
+    const a = notesForPrint(i);
+    const blanks = Math.max(0, NOTE_MIN - a.length);
+    return `<div class="${cls || "pv-lines"}"${i != null ? ` data-dn="${i}"` : ""}><b>✎ Notes</b>${a.map((t) => `<span class="dn-typed">${esc(t)}</span>`).join("")}${"<span></span>".repeat(blanks)}</div>`;
+  };
   function buildPrintView(plan, c) {
     let pv = $("#printView");
     if (!pv) { pv = document.createElement("div"); pv.id = "printView"; pv.setAttribute("aria-hidden", "true"); document.body.appendChild(pv); }
@@ -3407,7 +3529,7 @@ Request: ${txt.trim()}`;
         ${(() => { const sl = d.slots.filter((s) => s.type !== "act" || !isEdited(d, i) || timelineFor(d, i).some((x) => x.pid === s.p.id)); return sl.length ? `<h2>Details & directions</h2>
         <table class="pv-day"><tbody>${sl.map((s) => pvSlot(s, d)).join("")}</tbody></table>` : ""; })()}
         ${d.back && d.kind !== "depart" ? `<p class="pv-meta"><b>Back to the hotel:</b> ${plain(d.back.text)}</p>` : ""}
-        ${notesLines()}`);
+        ${notesLines("pv-lines", i)}`);
     });
 
     // 3. Key information
@@ -3551,6 +3673,14 @@ Request: ${txt.trim()}`;
             return '<tr class="' + esc(li.className.replace(/\btl-item\b/, "").trim()) + '"><td class="pv-t">' + esc(tm) + "</td><td>" + esc(ic) + " <b>" + esc(b) + "</b>" + (no ? ' <span class="pv-meta">— ' + esc(no) + "</span>" : "") + "</td></tr>";
           }).join("");
         }
+        var dn = $(".dn-static", day), pl = pg ? $(".pv-lines", pg) : null;
+        if (dn && pl) {
+          var typed = $$("span", dn).map(function (sp) { return clean(sp.textContent); });
+          while (typed.length && !typed[typed.length - 1]) typed.pop();
+          var hs = "<b>✎ Notes</b>" + typed.map(function (t) { return '<span class="dn-typed">' + esc(t) + "</span>"; }).join("");
+          for (var q = typed.length; q < 5; q++) hs += "<span></span>";
+          pl.innerHTML = hs;
+        }
         var ov = pages[0] ? $$("tr", pages[0]).filter(function (tr) { var c = tr.firstElementChild; return c && new RegExp("^" + n + "(?!\\d)").test(clean(c.textContent)); })[0] : null;
         if (ov && title && ov.lastElementChild) ov.lastElementChild.textContent = title;
       });
@@ -3658,6 +3788,7 @@ Request: ${txt.trim()}`;
     if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }
     const out = $("#out").cloneNode(true);
     out.querySelectorAll("[data-tledit]").forEach((n) => n.parentNode.removeChild(n));
+    out.querySelectorAll(".dnotes").forEach((n) => { const i = +n.dataset.dnbox; n.outerHTML = notesLines("pv-lines dn-static", i); });
     out.querySelectorAll(".tabs, .actions, .ask, script, .maplinks, .lmap-wrap, .map-legend .btn").forEach((n) => n.parentNode.removeChild(n));
     out.querySelectorAll("[hidden]").forEach((n) => n.removeAttribute("hidden"));
     out.querySelectorAll("input[type=checkbox]").forEach((n) => { if (n.checked) n.setAttribute("checked", ""); n.setAttribute("disabled", ""); });
@@ -3959,7 +4090,12 @@ ${pv}
       }
       {
         ws.mergeCells(r, 2, r, 9); const nh = ws.getRow(r); nh.getCell(2).value = "✎ Notes"; nh.getCell(2).font = xlFont({ size: 9, bold: true, color: { argb: XL.muted } }); nh.height = 16; r++;
-        for (let k = 0; k < 5; k++) { ws.mergeCells(r, 2, r, 9); const nr = ws.getRow(r); nr.height = 20; nr.getCell(2).border = { bottom: { style: "thin", color: { argb: "FFB4BEC8" } } }; r++; }
+        const typed = notesForPrint(i);
+        for (let k = 0; k < Math.max(NOTE_MIN, typed.length); k++) {
+          ws.mergeCells(r, 2, r, 9); const nr = ws.getRow(r); nr.height = 20; nr.getCell(2).border = { bottom: { style: "thin", color: { argb: "FFB4BEC8" } } };
+          if (typed[k]) { nr.getCell(2).value = typed[k]; nr.getCell(2).font = xlFont({ size: 10 }); nr.getCell(2).alignment = { wrapText: true, vertical: "bottom" }; xlFit(ws, nr, 20); }
+          r++;
+        }
       }
       ws.getRow(r).height = 10;
       if (i < plan.days.length - 1) ws.getRow(r).addPageBreak();
@@ -4398,24 +4534,28 @@ ${pv}
       if (c.day != null && (c.what != null || c.city != null)) { h = r; col = c; }
     }
     if (h < 0) return null;
-    const out = { col, rows: [], bands: {} };
+    const out = { col, rows: [], bands: {}, notes: {} };
+    let lastDay = 0, notesDay = 0;
     for (let r = h + 1; r < rows.length; r++) {
       const row = rows[r] || [];
       const dv = row[col.day];
       const rowText = row.map(cellText).filter((x, k, arr) => x && arr.indexOf(x) === k).join(" · ");
-      if (/^✎\s*notes\b/i.test(rowText.trim())) continue; // the printed note lines under each day
+      if (/^✎\s*notes\b/i.test(rowText.trim())) { notesDay = lastDay; if (notesDay) out.notes[notesDay] = []; continue; } // the note lines under each day
+      if (notesDay && !cellText(dv).trim()) { out.notes[notesDay].push(rowText.trim()); continue; }
+      notesDay = 0;
       if (/^\s*day\s*\d{1,2}\s*$/i.test(cellText(dv)) && col.start != null && cellText(row[col.start]).length > 8 && cellMinutes(row[col.start]) == null) {
         const bn = +cellText(dv).replace(/\D+/g, "");
-        out.bands[bn] = cityIn(cellText(row[col.start]).split(/—/)[0]) || cityIn(rowText);
+        out.bands[bn] = cityIn(cellText(row[col.start]).split(/—/)[0]) || cityIn(rowText); lastDay = bn;
         continue;
       }
       let dn = typeof dv === "number" ? dv : parseInt(cellText(dv).replace(/^\s*day\s*/i, ""), 10);
       if (!(dn >= 1 && dn <= 60) || (typeof dv !== "number" && /[·—–:]/.test(cellText(dv)))) {
         const band = cellText(row[0]).match(/^\s*day\s*(\d{1,2})\b/i); // "Day 3 · Sun 22 Dec · Xi'an 西安 — …"
-        if (band) out.bands[+band[1]] = cityIn(cellText(row[0]).replace(/^\s*day\s*\d+/i, "").split(/—/)[0]) || cityIn(cellText(row[0]));
+        if (band) { out.bands[+band[1]] = cityIn(cellText(row[0]).replace(/^\s*day\s*\d+/i, "").split(/—/)[0]) || cityIn(cellText(row[0])); lastDay = +band[1]; }
         continue;
       }
       dn = Math.round(dn);
+      lastDay = dn;
       const get = (k) => (k == null ? null : row[k]);
       out.rows.push({ day: dn, date: get(col.date), city: col.city != null ? cityIn(cellText(get(col.city))) : null, start: cellMinutes(get(col.start)), end: cellMinutes(get(col.end)),
         type: norm(cellText(get(col.type))), what: cellText(get(col.what)).replace(/\s+/g, " ").trim(), note: cellText(get(col.note)).replace(/\s+/g, " ").trim() });
@@ -4476,6 +4616,7 @@ ${pv}
     const score = (x) => x.T.col.what == null ? -1 : x.T.rows.filter((r) => r.what).length + x.T.rows.filter((r) => r.start != null).length;
     const main = parsed.filter((x) => /itinerar|schedule|day by day/i.test(x.name) && score(x) > 0)[0] || parsed.slice().sort((a, b) => score(b) - score(a))[0];
     if (main) P.fileCity = main.T.bands;
+    if (main) Object.keys(main.T.notes).forEach((dk) => { const a = main.T.notes[dk].slice(); while (a.length && !a[a.length - 1]) a.pop(); if (a.length) (P.notes = P.notes || {})[dk] = a; });
     if (meta && main && score(main) > 0) {
       // The planner's own export: only days whose rows differ from the export become your edits
       const byDay = {};
@@ -4880,6 +5021,12 @@ ${pv}
       state.requests = keep.join("\n");
       done.push(`Days ${ownDays.join(", ")} are built from your plan only — the planner adds just breakfast, travel, check-in and halal meals where you didn't name one.`);
     }
+    const nk = Object.keys(P.notes || {}).filter((dk) => +dk >= 1 && +dk <= state.days);
+    if (nk.length) {
+      let ch = 0;
+      nk.forEach((dk) => { const was = notesForPrint(+dk - 1).join("\n"); setDayNotes(+dk - 1, P.notes[dk]); if (notesForPrint(+dk - 1).join("\n") !== was) ch++; });
+      if (ch) done.push(`Your notes on ${ch} day${ch > 1 ? "s" : ""} loaded from the file (${nk.filter((dk) => P.notes[dk].some((x) => x)).map((dk) => "day " + dk).join(", ")}).`);
+    }
     const have = reqLines();
     const add = P.lines.filter((x, k, a) => a.indexOf(x) === k && have.indexOf(x) < 0);
     if (add.length) state.requests = (String(state.requests || "").trim() ? String(state.requests).trim() + "\n" : "") + add.join("\n");
@@ -5007,10 +5154,22 @@ ${pv}
     });
     return rows.length > 1 ? rows : null;
   }
+  // Notes on each day card of an offline copy (edited in the file)
+  function notesFromHTML(doc) {
+    const o = {};
+    Array.prototype.forEach.call(doc.querySelectorAll("article.day"), (el) => {
+      const num = +(String(el.id).match(/day-(\d+)/) || [])[1], box = el.querySelector(".dn-static");
+      if (!num || !box) return;
+      const a = Array.prototype.map.call(box.querySelectorAll("span"), (sp) => sp.textContent.replace(/\s+/g, " ").trim()).slice(0, NOTE_MAX);
+      while (a.length && !a[a.length - 1]) a.pop();
+      if (a.length) o[String(num)] = a;
+    });
+    return o;
+  }
   function proposalFromHTML(text) {
     const doc = new DOMParser().parseFromString(text, "text/html");
     const js = doc.getElementById("planner-state");
-    if (js) { try { const o = JSON.parse(js.textContent); if (o && o.kind === "planner-state" && o.state && Array.isArray(o.state.stops)) return { restore: o.state, saved: o.saved, cards: doc.documentElement.getAttribute("data-edited") ? plannerDaysFromHTML(doc) : null }; } catch (e) { /* fall through to the page itself */ } }
+    if (js) { try { const o = JSON.parse(js.textContent); if (o && o.kind === "planner-state" && o.state && Array.isArray(o.state.stops)) { if (doc.documentElement.getAttribute("data-edited") && doc.querySelector(".dn-static")) o.state.dayNotes = notesFromHTML(doc); return { restore: o.state, saved: o.saved, cards: doc.documentElement.getAttribute("data-edited") ? plannerDaysFromHTML(doc) : null }; } } catch (e) { /* fall through to the page itself */ } }
     const rows = plannerDaysFromHTML(doc);
     const P = rows ? proposalFromTables([{ name: "Itinerary", rows }]) : null;
     return P || proposalFromText(htmlToText(doc));
@@ -5121,7 +5280,8 @@ ${pv}
     clone.querySelectorAll(".tabs, .actions, .ask, .maplinks, .lmap-wrap, [data-tledit], .map-legend .btn, .tl-edit, .opts-more summary, script").forEach((n) => n.parentNode.removeChild(n));
     clone.querySelectorAll("[role=tabpanel][hidden]").forEach((n) => n.removeAttribute("hidden"));
     clone.querySelectorAll("details").forEach((n) => n.setAttribute("open", ""));
-    clone.querySelectorAll("article.day .day-body").forEach((b) => b.insertAdjacentHTML("beforeend", notesLines("pdf-lines")));
+    clone.querySelectorAll(".dnotes").forEach((n) => n.parentNode.removeChild(n));
+    clone.querySelectorAll("article.day .day-body").forEach((b) => { const m = String(b.parentNode.id).match(/day-(\d+)/); b.insertAdjacentHTML("beforeend", notesLines("pdf-lines", m ? +m[1] - 1 : null)); });
     const gl = clone.querySelector("#glanceBox");
     if (gl) gl.insertAdjacentHTML("beforeend", notesLines("pdf-lines"));
     holder.appendChild(clone);
@@ -5286,6 +5446,7 @@ ${pv}
         else if (s.type === "free") L.push(`  ${w}: ${s.text}`);
       });
       if (d.back && d.kind !== "depart") L.push(`  Back to hotel: ${strip(d.back.text)}`);
+      if (hasNotes(i)) { L.push("  My notes:"); notesForPrint(i).forEach((t) => L.push(t ? "    " + t : "")); }
       L.push("");
     });
     return withAUD(L.join("\n")) + "\n\nPrices: " + AUD_NOTE + ".\n" + refreshLine();
@@ -5389,5 +5550,6 @@ ${pv}
   bindForm();
   bindOutput();
   bindAsk();
+  bindNotes($("#out"));
   generate(false);
 })();

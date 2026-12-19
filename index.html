@@ -805,7 +805,8 @@ select { flex: 1 1 160px; min-width: 0; max-width: 100%; }
 .nearpick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 4px; border-top: 1px dotted var(--line); }
 .nearpick label { flex-basis: 100%; }
 .nearpick select { flex: 1 1 160px; min-width: 0; min-height: 34px; }
-.ownplace { display: grid; gap: 6px; font-size: 13px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; background: var(--card); }
+.ownplace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 13px; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; background: var(--card); }
+.ownplace > * { min-width: 0; }
 .ownopts { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .ownopts select { min-height: 34px; padding: 4px 6px; flex: 1 1 110px; min-width: 0; }
 .chip.own { border-color: var(--seal); }
@@ -1103,6 +1104,21 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .pdf-lines span { height: 26px; }
 .cs-lines { margin-top: .8em; } .cs-lines b { font-size: .8em; color: #2E7D8C; } .cs-lines span { height: 1.9em; }
 #out .pdf-lines { display: none; } #pdfView .pdf-lines { display: block; }
+.pv-lines .dn-typed, .cs-lines .dn-typed { height: auto; min-height: 2.3em; padding: .85em 2px 2px; line-height: 1.35; overflow-wrap: anywhere; }
+.pdf-lines .dn-typed { height: auto; min-height: 26px; padding: 8px 2px 3px; line-height: 1.35; overflow-wrap: anywhere; }
+#printView .dn-typed, #pdfView .dn-typed { color: #17202B; }
+/* My notes: typed on each day card */
+.dnotes { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.dn-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dn-head b { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.dn-count { font-size: 12px; color: var(--muted); }
+.dn-lines { display: grid; }
+input[type=text].dn-line { display: block; width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font: 16px/1.4 var(--body); padding: 7px 2px 5px; -webkit-appearance: none; appearance: none; }
+.dn-line::placeholder { color: var(--muted); opacity: .8; }
+input[type=text].dn-line:focus { outline: none; border-bottom: 2px solid var(--seal); padding-bottom: 4px; background: var(--seal-soft); }
+.dn-add { margin-top: 8px; border: 1px dashed var(--seal); background: transparent; color: var(--seal); border-radius: 8px; padding: 6px 12px; font: 600 13px var(--body); cursor: pointer; }
+.dn-add[hidden] { display: none; }
+.dn-static { margin-top: 14px; }
 #pdfView .glance table { font-size: 11px; } #pdfView .glance th, #pdfView .glance td { padding-top: 3px; padding-bottom: 3px; }
 #citySheetsView { position: absolute; left: -10000px; top: 0; width: 794px; }
 .citysheet { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #17202B; padding: 30px 34px 24px; overflow: hidden; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }

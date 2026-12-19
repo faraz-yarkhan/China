@@ -2,6 +2,15 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-19 — offline copies can be printed, saved as PDF and edited by whoever receives them
+- "Save offline copy" files now carry a toolbar and a small self-contained script (`offlineRuntime`, written into
+  the file): 🖨 Print (the A4 print layout, works offline), 📄 Save as PDF (html2canvas + jsPDF from cdnjs; falls
+  back to the print dialog's "Save as PDF" without internet), ✏️ Edit (all text editable, ✕ to remove a timeline
+  line, "+ Add a line"; on Done lines sort by time, free-time gaps are recalculated, and day headings and timelines
+  are copied into the print layout and overview), 💾 Save edited copy (a new HTML with the same buttons).
+- Loading an edited copy into the planner restores the saved plan, then applies the day timelines edited in the
+  file (`data-edited`). File names avoid "·", which made Chrome fall back to "download".
+
 ## 2026-12-18 — one-page city summaries (PDF)
 - New download "🗺 One-page city summaries (PDF)" (left rail, and next to the other downloads under the plan):
   one A4 page per city visit — hotel (Chinese address for drivers, metro, GPS), getting in & out (train/flight

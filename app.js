@@ -3518,6 +3518,127 @@ Request: ${txt.trim()}`;
 
   /* Save the current plan as a script-free HTML file: it opens in any iPhone preview
      (Files, Mail, WhatsApp) and works offline, including where claude.ai is blocked. */
+  /* ---------- The saved offline copy's own buttons: print, PDF, edit, save an edited copy ----------
+     This function is written into the offline HTML file as text and runs there on its own (no planner code),
+     so it may only use the page itself. Keep it self-contained. */
+  function offlineRuntime() {
+    var LIBS = ["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
+    var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+    var bar = $("#offBar"), wrap = $(".static-wrap"), editing = false;
+    if (!bar || !wrap) return;
+    function say(t) { var n = $("#offMsg"); if (n) { n.textContent = t; n.hidden = !t; } }
+    function clean(t) { return String(t || "").replace(/\s+/g, " ").trim(); }
+    function startOf(t) { var m = String(t).match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 9999; }
+    function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+    // Copy the on-screen day headings and timelines into the print layout (and the overview table)
+    function sync() {
+      var pages = $$("#printView section.pv-page");
+      $$("article.day").forEach(function (day) {
+        var n = +((day.id.match(/day-(\d+)/) || [])[1]);
+        if (!n) return;
+        var h = $(".day-title", day), title = h ? clean(Array.prototype.filter.call(h.childNodes, function (c) { return c.nodeType === 3 || (c.nodeType === 1 && !c.classList.contains("kind")); }).map(function (c) { return c.textContent; }).join("")) : "";
+        var pg = pages.filter(function (p) { var t = $("h1", p); return t && new RegExp("^Day " + n + "\\b").test(clean(t.textContent)); })[0];
+        if (pg) {
+          var sub = $(".pv-sub", pg); if (sub && title) sub.textContent = title;
+          var tb = $("table.pv-tl tbody", pg);
+          if (tb) tb.innerHTML = $$(".tl-item", day).map(function (li) {
+            var tm = clean(($(".tl-time", li) || {}).textContent), ic = clean(($(".tl-icon", li) || {}).textContent), b = clean(($(".tl-body b", li) || {}).textContent), no = clean(($(".tl-note", li) || {}).textContent);
+            return '<tr class="' + esc(li.className.replace(/\btl-item\b/, "").trim()) + '"><td class="pv-t">' + esc(tm) + "</td><td>" + esc(ic) + " <b>" + esc(b) + "</b>" + (no ? ' <span class="pv-meta">— ' + esc(no) + "</span>" : "") + "</td></tr>";
+          }).join("");
+        }
+        var ov = pages[0] ? $$("tr", pages[0]).filter(function (tr) { var c = tr.firstElementChild; return c && new RegExp("^" + n + "(?!\\d)").test(clean(c.textContent)); })[0] : null;
+        if (ov && title && ov.lastElementChild) ov.lastElementChild.textContent = title;
+      });
+    }
+    function rowControls(on) {
+      $$(".off-del, .off-add").forEach(function (b) { b.parentNode.removeChild(b); });
+      if (!on) return;
+      $$("article.day ol.tl-list").forEach(function (ol) {
+        $$(".tl-item", ol).forEach(addDel);
+        var add = document.createElement("button"); add.type = "button"; add.className = "off-add"; add.contentEditable = "false"; add.textContent = "+ Add a line";
+        add.onclick = function () {
+          var li = document.createElement("li"); li.className = "tl-item k-custom";
+          li.innerHTML = '<span class="tl-time">12:00–13:00</span><span class="tl-icon" aria-hidden="true">✳️</span> <span class="tl-body"><b>New item</b> <span class="tl-note">Note</span></span>';
+          ol.appendChild(li); addDel(li); var b = $(".tl-body b", li); if (b) { var r = document.createRange(); r.selectNodeContents(b); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+        };
+        ol.parentNode.insertBefore(add, ol.nextSibling);
+      });
+    }
+    function addDel(li) { var d = document.createElement("button"); d.type = "button"; d.className = "off-del"; d.contentEditable = "false"; d.title = "Remove this line"; d.textContent = "✕"; d.onclick = function () { li.parentNode.removeChild(li); }; li.appendChild(d); }
+    function endOf(t) { var m = String(t).match(/[–-]\s*(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : startOf(t); }
+    // Sort each day's lines by time and redo the "Free time" markers between them (an hour or more)
+    function sortRows() {
+      $$("article.day ol.tl-list").forEach(function (ol) {
+        var before = ol.innerHTML;
+        $$("li.tl-gap", ol).forEach(function (g) { g.parentNode.removeChild(g); });
+        var items = $$(".tl-item", ol).sort(function (a, b) { return startOf(($(".tl-time", a) || {}).textContent) - startOf(($(".tl-time", b) || {}).textContent); });
+        var prevEnd = null;
+        items.forEach(function (li) {
+          var tm = ($(".tl-time", li) || {}).textContent, st = startOf(tm);
+          if (prevEnd != null && st < 9999 && st - prevEnd >= 60) { var g = document.createElement("li"); g.className = "tl-gap"; var m = st - prevEnd; g.textContent = "Free time · " + (m < 90 ? m + " min" : Math.round(m / 30) / 2 + " h"); ol.appendChild(g); }
+          ol.appendChild(li);
+          if (st < 9999) prevEnd = Math.max(prevEnd || 0, endOf(tm));
+        });
+        if (ol.innerHTML !== before) { var hd = $(".tl-head .hint, .tl-head .badge", ol.parentNode); if (hd) { hd.className = "badge pick"; hd.textContent = "edited in this copy"; } }
+      });
+    }
+    function setEdit(on) {
+      editing = on;
+      wrap.contentEditable = on ? "true" : "false";
+      document.body.classList.toggle("off-editing", on);
+      rowControls(on);
+      var b = $("[data-off=edit]"); if (b) b.textContent = on ? "✓ Done editing" : "✏️ Edit";
+      if (!on) { sortRows(); sync(); document.documentElement.setAttribute("data-edited", "1"); }
+      say(on ? "Editing: click any text to change it. Times are written like 09:00–12:30; lines sort by time when you finish." : "");
+    }
+    function load(src) { return new Promise(function (ok, no) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+    function download(blob, name) {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.parentNode.removeChild(a); }, 4000);
+    }
+    function baseName() { return (document.title || "China trip itinerary").replace(/\s*·\s*/g, " - ").replace(/[^\w\s().,&'-]+/g, " ").replace(/\s{2,}/g, " ").trim(); }
+    function printIt() { if (editing) setEdit(false); else sync(); try { window.print(); } catch (e) { say("Printing isn't available in this viewer — open the file in Chrome, Safari or Edge."); } }
+    function pdfIt() {
+      if (editing) setEdit(false); else sync();
+      say("Making the PDF… (needs internet the first time)");
+      var view = $("#printView");
+      Promise.all([load(LIBS[0]), load(LIBS[1])]).then(function () {
+        if (!window.html2canvas || !window.jspdf) throw new Error("libs");
+        view.classList.add("capturing");
+        var pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true }), first = true, pages = $$("section.pv-page", view), k = 0;
+        function next() {
+          if (k >= pages.length) { view.classList.remove("capturing"); download(pdf.output("blob"), baseName() + ".pdf"); say("PDF saved."); return; }
+          say("Making the PDF… " + Math.round(k / pages.length * 100) + "%");
+          window.html2canvas(pages[k], { scale: 2, backgroundColor: "#ffffff", logging: false }).then(function (cv) {
+            var W = 190, perMm = cv.width / W, sliceH = Math.floor(277 * perMm), y = 0;
+            while (y < cv.height) {
+              var h = Math.min(sliceH, cv.height - y), c = document.createElement("canvas"); c.width = cv.width; c.height = h;
+              c.getContext("2d").drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+              if (!first) pdf.addPage(); first = false;
+              pdf.addImage(c.toDataURL("image/jpeg", 0.9), "JPEG", 10, 10, W, h / perMm);
+              y += h;
+            }
+            k++; next();
+          }).catch(fail);
+        }
+        next();
+      }).catch(fail);
+      function fail() { view.classList.remove("capturing"); say("Couldn't make the PDF here (no internet?). The print window is opening instead — choose “Save as PDF” as the printer."); setTimeout(function () { try { window.print(); } catch (e) { /* viewer without printing */ } }, 600); }
+    }
+    function saveIt() {
+      if (editing) setEdit(false); else sync();
+      var html = "<!doctype html>\n" + document.documentElement.outerHTML.replace(/ contenteditable="(true|false)"/g, "");
+      download(new Blob([html], { type: "text/html" }), baseName().replace(/ \(edited\)$/, "") + " (edited).html");
+      say("Saved an edited copy. Send that file on — it has these buttons too.");
+    }
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-off]"); if (!b) return;
+      var a = b.getAttribute("data-off");
+      if (a === "edit") setEdit(!editing); else if (a === "print") printIt(); else if (a === "pdf") pdfIt(); else if (a === "save") saveIt();
+    });
+    window.addEventListener("beforeprint", function () { if (editing) setEdit(false); else sync(); });
+  }
+
   function saveOffline() {
     if (!lastPlan) return;
     if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }
@@ -3537,10 +3658,21 @@ Request: ${txt.trim()}`;
 .static-wrap { display: block; max-width: 900px; margin: 0 auto; }
 .static-wrap .print-only { display: block; font-family: var(--display); font-size: 24px; margin: 24px 0 4px; padding-bottom: 4px; border-bottom: 3px solid var(--seal); }
 .static-wrap .out { display: grid; gap: 16px; }
+.off-bar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 900px; margin: 0 auto 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.off-bar button { font: 600 14px var(--body); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; }
+.off-bar button:hover { border-color: var(--seal); }
+.off-msg { font-size: 13px; color: var(--muted); flex-basis: 100%; }
+body.off-editing .static-wrap { outline: 2px dashed var(--seal); outline-offset: 6px; }
+body.off-editing .tl-item { position: relative; padding-right: 28px; }
+.off-del { position: absolute; right: 2px; top: 4px; border: 0; background: var(--seal-soft); color: var(--seal); border-radius: 6px; width: 22px; height: 22px; cursor: pointer; font-size: 12px; }
+.off-add { margin: 6px 0 0; border: 1px dashed var(--seal); background: transparent; color: var(--seal); border-radius: 8px; padding: 5px 10px; font: 600 13px var(--body); cursor: pointer; }
+@media (max-width: 560px) { .off-bar { margin: 0 12px 12px; } .off-bar button { flex: 1 1 45%; } }
 </style></head><body>
 <header class="mast"><div><h1>${esc(title)}</h1><p>Saved ${esc(saved)} from the China & Hong Kong Trip Planner. This copy works offline and in any phone preview.</p></div></header>
+<div id="offBar" class="off-bar"><button type="button" data-off="print">🖨 Print</button><button type="button" data-off="pdf">📄 Save as PDF</button><button type="button" data-off="edit">✏️ Edit</button><button type="button" data-off="save">💾 Save edited copy</button><span id="offMsg" class="off-msg" hidden></span></div>
 <main class="static-wrap"><div class="out">${out.innerHTML}</div></main>
 ${pv}
+<script>(${offlineRuntime.toString()})();</script>
 <script type="application/json" id="planner-state">${JSON.stringify({ kind: "planner-state", v: 1, saved: new Date().toISOString().slice(0, 10), state }).replace(/</g, "\\u003c")}</script>
 </body></html>`;
     const name = `China trip itinerary (${state.days} days).html`;
@@ -4858,13 +4990,13 @@ ${pv}
   function proposalFromHTML(text) {
     const doc = new DOMParser().parseFromString(text, "text/html");
     const js = doc.getElementById("planner-state");
-    if (js) { try { const o = JSON.parse(js.textContent); if (o && o.kind === "planner-state" && o.state && Array.isArray(o.state.stops)) return { restore: o.state, saved: o.saved }; } catch (e) { /* fall through to the page itself */ } }
+    if (js) { try { const o = JSON.parse(js.textContent); if (o && o.kind === "planner-state" && o.state && Array.isArray(o.state.stops)) return { restore: o.state, saved: o.saved, cards: doc.documentElement.getAttribute("data-edited") ? plannerDaysFromHTML(doc) : null }; } catch (e) { /* fall through to the page itself */ } }
     const rows = plannerDaysFromHTML(doc);
     const P = rows ? proposalFromTables([{ name: "Itinerary", rows }]) : null;
     return P || proposalFromText(htmlToText(doc));
   }
   // Load a whole saved plan back in (from an offline copy), with Undo
-  function restorePlan(S, saved, fileName) {
+  function restorePlan(S, saved, fileName, cards) {
     readForm();
     const snap = JSON.stringify(state);
     const valid = (S.stops || []).filter((x) => CITIES[x.city]);
@@ -4872,6 +5004,11 @@ ${pv}
     Object.keys(S).forEach((k) => { state[k] = S[k]; });
     state.stops = valid;
     persist(); renderForm(); generate(false);
+    if (cards) {
+      // the file was edited after it was saved: its day timelines win over the saved plan's
+      const P = proposalFromTables([{ name: "Itinerary", rows: cards }]);
+      if (P) { applyImport(P, fileName + " (with the edits made in the file)"); importUndo = snap; return; }
+    }
     importUndo = snap;
     const nE = Object.keys(state.edits || {}).length;
     showImportResult(fileName, [
@@ -4905,7 +5042,7 @@ ${pv}
         P = proposalFromTables(tables) || proposalFromText(textLines.join("\n"));
       } else if (/\.html?$/i.test(name) || /html/.test(file.type || "")) {
         const P0 = proposalFromHTML(new TextDecoder("utf-8").decode(buf));
-        if (P0 && P0.restore) { restorePlan(P0.restore, P0.saved, name); return; }
+        if (P0 && P0.restore) { restorePlan(P0.restore, P0.saved, name, P0.cards); return; }
         P = P0;
       } else if (/\.xls$/i.test(name)) {
         toast("Old .xls files can't be read — open it in Excel and save as .xlsx (or as text) first."); return;
@@ -4926,7 +5063,7 @@ ${pv}
       const ta = $("#importPaste"), txt = ta ? ta.value.trim() : "";
       if (!txt) { toast("Paste your plan into the box first."); if (ta) ta.focus(); return; }
       try {
-        if (/^\s*(<!doctype html|<html|<body|<div|<table|<ul|<p\b|<h[1-6])/i.test(txt)) { const P0 = proposalFromHTML(txt); if (P0.restore) restorePlan(P0.restore, P0.saved, "your pasted page"); else applyImport(P0, "your pasted page"); }
+        if (/^\s*(<!doctype html|<html|<body|<div|<table|<ul|<p\b|<h[1-6])/i.test(txt)) { const P0 = proposalFromHTML(txt); if (P0.restore) restorePlan(P0.restore, P0.saved, "your pasted page", P0.cards); else applyImport(P0, "your pasted page"); }
         else applyImport(proposalFromText(txt), "your pasted plan");
       } catch (err) { toast("Couldn't read that plan — check the examples under the box."); }
     }

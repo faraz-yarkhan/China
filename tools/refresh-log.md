@@ -2,6 +2,14 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-20 — stale cached code on the claude.ai page
+- A browser that kept the previous app.js in its cache ran the old screen-capture PDF against the new page (whose
+  PDF styles had been removed), giving a desktop-width screenshot cut off at the right of A4.
+- Build stamp: tools/build.py writes `window.APP_BUILD = "<hash>"` at the top of .build/site/app.js and a check after
+  the script tag in .build/site/index.html. On a mismatch the page re-fetches app.js/data.js/map-data.js once
+  (cache: reload) and reloads; if that doesn't help it shows "This planner was updated — reload" instead of
+  running old code silently. File names are unchanged, so the weekly publish steps stay the same.
+
 ## 2026-12-20 — print and PDF: whole pages, nothing cut
 - One page-maker for print, the planner's PDF and saved offline copies (`pvPages`): every section and every day
   starts on a new A4 page; a page that nearly fits shrinks slightly, one that doesn't is split at 10 pt onto

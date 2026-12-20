@@ -2,6 +2,12 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-20 — back to yesterday's version (owner's choice)
+- The owner asked for the PDF download as it was yesterday and to set aside the last two hours' changes.
+  app.js, index.html, china-trip-planner.html and tools/build.py are now identical to b73fbc4 (19 Dec 2026):
+  screen-layout PDF, print layout as before (shrink-to-fit pages), no build stamp. The page-maker (pvPages),
+  the print-notes filter and the build stamp from today are gone; the entries below record what was tried.
+
 ## 2026-12-20 — Download PDF reverted to the screen-layout PDF (owner's choice)
 - makePDF, buildPdfView and quietRow restored exactly as in b73fbc4 (the full planner page — all tabs, stacked day
   cards, typed notes — drawn onto A4), with all #pdfView / .pdf-lines styles. Checked: identical code, same page

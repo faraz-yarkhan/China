@@ -1120,7 +1120,6 @@ input[type=text].dn-line:focus { outline: none; border-bottom: 2px solid var(--s
 .dn-add[hidden] { display: none; }
 .dn-static { margin-top: 14px; }
 #pdfView .glance table { font-size: 11px; } #pdfView .glance th, #pdfView .glance td { padding-top: 3px; padding-bottom: 3px; }
-.pv-conth { font-family: var(--display); font-size: 1.25em; font-weight: 700; margin: 2mm 0 3mm; color: #333; }
 #citySheetsView { position: absolute; left: -10000px; top: 0; width: 794px; }
 .citysheet { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #17202B; padding: 30px 34px 24px; overflow: hidden; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }
 .citysheet .cs-in { font-size: 13px; line-height: 1.35; }
@@ -1256,7 +1255,6 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
   #printView { display: block !important; position: static !important; visibility: visible !important; zoom: 1 !important; }
   body.pv-screen .pv-page { margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
   .pv-page { break-after: page; page-break-after: always; break-inside: avoid; }
-  .pv-page tr, .pv-page li, .pv-page p, .pv-cols section, .pv-lines { break-inside: avoid; page-break-inside: avoid; }
   .pv-page:last-child { break-after: auto; page-break-after: auto; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; animation: none !important; }
 }
@@ -5996,7 +5994,7 @@ Request: ${txt.trim()}`;
       ${plan.days.map((d, i) => `<tr><td>${i + 1}${d.date ? "<br>" + fmtDate(d.date) : ""}</td><td>${esc(d.city.name)}</td><td>${esc(dayTitle(d, i))}</td></tr>`).join("")}
       </tbody></table>${notesLines()}`);
     // 1a. Trip notes & advice (its own page, so the overview stays one page)
-    const advice = c.notes.filter((n) => n[1] !== "Example" && n[1] !== "Request"); // request confirmations are working notes, not advice
+    const advice = c.notes.filter((n) => n[1] !== "Example");
     if (advice.length) pages.push(`${head("Trip notes & advice")}<ul class="pv-notes">${advice.map(([, t, h]) => `<li><b>${t}:</b> ${plain(h)}</li>`).join("")}</ul>`);
 
     // 1b. Route map
@@ -6070,10 +6068,15 @@ Request: ${txt.trim()}`;
   function fitPrintPages() {
     const pv = $("#printView");
     if (!pv) return;
-    pvPages(pv, "merge");
-    pvPages(pv, "split");
+    pv.classList.add("measuring");
+    const limit = 272 * 3.7795; // mm → CSS px, with a small safety margin
+    pv.querySelectorAll(".pv-page").forEach((pg) => {
+      let size = 11;
+      pg.style.fontSize = size + "pt";
+      while (pg.scrollHeight > limit && size > 5.5) { size -= 0.25; pg.style.fontSize = size + "pt"; }
+    });
+    pv.classList.remove("measuring");
   }
-
 
   // Print, and never fail silently: if no print window opens, explain why and offer alternatives
   function doPrint() {
@@ -6142,8 +6145,6 @@ Request: ${txt.trim()}`;
     function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
     // Copy the on-screen day headings and timelines into the print layout (and the overview table)
     function sync() {
-      var view0 = $("#printView");
-      if (view0 && typeof pvPages === "function") pvPages(view0, "merge");
       var pages = $$("#printView section.pv-page");
       $$("article.day").forEach(function (day) {
         var n = +((day.id.match(/day-(\d+)/) || [])[1]);
@@ -6171,10 +6172,9 @@ Request: ${txt.trim()}`;
       });
       fit();
     }
-    // Lay the print pages out again: each day and section on its own page, continued pages where needed, no cut lines
+    // Shrink the type on any print page that would run over one A4 page (as the planner does)
     function fit() {
       var view = $("#printView"); if (!view) return;
-      if (typeof pvPages === "function") { pvPages(view, "split"); return; }
       view.classList.add("measuring");
       var limit = 272 * 3.7795;
       $$("section.pv-page", view).forEach(function (pg) { var size = 11; pg.style.fontSize = size + "pt"; while (pg.scrollHeight > limit && size > 5.5) { size -= 0.25; pg.style.fontSize = size + "pt"; } });
@@ -6240,11 +6240,14 @@ Request: ${txt.trim()}`;
           if (k >= pages.length) { view.classList.remove("capturing"); download(pdf.output("blob"), baseName() + ".pdf"); say("PDF saved."); return; }
           say("Making the PDF… " + Math.round(k / pages.length * 100) + "%");
           window.html2canvas(pages[k], { scale: 2, backgroundColor: "#ffffff", logging: false }).then(function (cv) {
-            // one PDF page per printed page; a page that is still too tall is scaled down, never cut
-            var w = 190, h = cv.height / cv.width * w;
-            if (h > 277) { w = w * 277 / h; h = 277; }
-            if (!first) pdf.addPage(); first = false;
-            pdf.addImage(cv.toDataURL("image/jpeg", 0.9), "JPEG", 10 + (190 - w) / 2, 10, w, h);
+            var W = 190, perMm = cv.width / W, sliceH = Math.floor(277 * perMm), y = 0;
+            while (y < cv.height) {
+              var h = Math.min(sliceH, cv.height - y), c = document.createElement("canvas"); c.width = cv.width; c.height = h;
+              c.getContext("2d").drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+              if (!first) pdf.addPage(); first = false;
+              pdf.addImage(c.toDataURL("image/jpeg", 0.9), "JPEG", 10, 10, W, h / perMm);
+              y += h;
+            }
             k++; next();
           }).catch(fail);
         }
@@ -6300,7 +6303,6 @@ body.off-editing .tl-item { position: relative; padding-right: 28px; }
 <div id="offBar" class="off-bar"><button type="button" data-off="print">🖨 Print</button><button type="button" data-off="pdf">📄 Save as PDF</button><button type="button" data-off="edit">✏️ Edit</button><button type="button" data-off="save">💾 Save edited copy</button><span id="offMsg" class="off-msg" hidden></span></div>
 <main class="static-wrap"><div class="out">${out.innerHTML}</div></main>
 ${pv}
-<script>${pvPages.toString()}<\/script>
 <script>(${offlineRuntime.toString()})();<\/script>
 <script type="application/json" id="planner-state">${JSON.stringify({ kind: "planner-state", v: 1, saved: new Date().toISOString().slice(0, 10), state }).replace(/</g, "\\u003c")}<\/script>
 </body></html>`;
@@ -7751,94 +7753,6 @@ ${pv}
     });
   }
   let pdfBusy = false;
-  /* ---------- Print pages: every section and every day starts on a new A4 page ----------
-     pvPages(view, "split") shrinks an over-full page a little (never below ~8 pt), then moves what still doesn't fit
-     onto "(continued)" pages — only between whole table rows, list items or blocks, never through a line, and a
-     heading always travels with what follows it. pvPages(view, "merge") puts continued pages back together (before
-     a page is rebuilt). Self-contained on purpose: it is also written into saved offline copies. */
-  function pvPages(view, mode) {
-    var LIMIT = 272 * 3.7795;
-    var kids = function (el) { return Array.prototype.slice.call(el.children); };
-    var title = function (pg) { var h = pg.querySelector("h1"); return h ? h.textContent.replace(/\s+/g, " ").trim() : ""; };
-    if (mode === "merge") {
-      kids(view).forEach(function (pg) {
-        if (!pg.classList.contains("pv-cont")) return;
-        var main = pg.previousElementSibling;
-        while (main && main.classList.contains("pv-cont")) main = main.previousElementSibling;
-        if (!main) return;
-        kids(pg).forEach(function (c) {
-          if (c.classList.contains("pv-head") || c.classList.contains("pv-conth")) return;
-          if (c.getAttribute("data-cont")) {
-            var last = main.lastElementChild;
-            if (last && last.tagName === c.tagName && last.className === c.className) {
-              var from = c.tBodies && c.tBodies[0] ? c.tBodies[0] : c, to = last.tBodies && last.tBodies[0] ? last.tBodies[0] : last;
-              kids(from).forEach(function (r) { to.appendChild(r); });
-              return;
-            }
-            c.removeAttribute("data-cont");
-          }
-          main.appendChild(c);
-        });
-        pg.parentNode.removeChild(pg);
-      });
-      return;
-    }
-    var bottomOf = function (pg, el) { return el.getBoundingClientRect().bottom - pg.getBoundingClientRect().top; };
-    var splittable = function (el) {
-      if (el.tagName === "TABLE") return el.tBodies[0] && el.tBodies[0].children.length > 1 ? el.tBodies[0] : null;
-      if (/^(UL|OL)$/.test(el.tagName) || el.classList.contains("pv-cols")) return el.children.length > 1 ? el : null;
-      return null;
-    };
-    var isHeading = function (el) { return /^H[2-6]$/.test(el.tagName) || el.classList.contains("pv-sub"); };
-    function split(pg) {
-      var ch = kids(pg), k = -1, i;
-      for (i = 0; i < ch.length; i++) if (bottomOf(pg, ch[i]) > LIMIT) { k = i; break; }
-      if (k < 0) return null;
-      var keep = 0;
-      for (i = 0; i < ch.length; i++) if (ch[i].classList.contains("pv-head") || ch[i].tagName === "H1" || ch[i].classList.contains("pv-conth")) keep = i + 1;
-      var cont = document.createElement("section");
-      cont.className = "pv-page pv-cont";
-      var head = pg.querySelector(".pv-head");
-      if (head) cont.appendChild(head.cloneNode(true));
-      var ct = document.createElement("p"); ct.className = "pv-conth"; ct.textContent = title(pg).replace(/\s*\(continued\)$/, "") + " (continued)";
-      if (!title(pg)) { var prev = pg.previousElementSibling; while (prev && !title(prev)) prev = prev.previousElementSibling; ct.textContent = (prev ? title(prev) : "") + " (continued)"; }
-      cont.appendChild(ct);
-      var el = ch[k], box = splittable(el), first = k, clone = null;
-      if (box && k >= keep) {
-        // move items from the end into a copy of the container until the original fits
-        clone = el.cloneNode(false); clone.setAttribute("data-cont", "1");
-        var cbox = clone;
-        if (el.tagName === "TABLE") { if (el.tHead) clone.appendChild(el.tHead.cloneNode(true)); cbox = document.createElement("tbody"); clone.appendChild(cbox); }
-        while (box.children.length > 1 && bottomOf(pg, el) > LIMIT) cbox.insertBefore(box.lastElementChild, cbox.firstChild);
-        if (bottomOf(pg, el) > LIMIT || !box.children.length) { while (cbox.firstChild) box.appendChild(cbox.firstChild); clone = null; }
-        else first = k + 1;
-      }
-      if (!clone) { while (first > keep && isHeading(ch[first - 1])) first--; }
-      if (first < keep) first = keep;
-      var rest = ch.slice(first);
-      if (!clone && !rest.length) return null;
-      if (!clone && first === keep && rest.length === ch.length - keep && rest.length === 1) return null; // one block taller than a page: leave it
-      if (clone) cont.appendChild(clone);
-      rest.forEach(function (c) { cont.appendChild(c); });
-      pg.parentNode.insertBefore(cont, pg.nextSibling);
-      return cont;
-    }
-    // A page that nearly fits is shrunk slightly; one that needs a second page anyway is split at a comfortable 10 pt
-    function fit(pg, guard, start) {
-      var day = /^Day \d+/.test(title(pg)) || /^Day \d+/.test((pg.querySelector(".pv-conth") || {}).textContent || "");
-      var min = start || (day ? 8 : 8.5), size = start || 11; // a continued page keeps its section's size
-      pg.style.fontSize = size + "pt";
-      while (pg.scrollHeight > LIMIT && size > min) { size -= 0.25; pg.style.fontSize = size + "pt"; }
-      if (pg.scrollHeight <= LIMIT || guard > 40) return;
-      size = Math.min(start || 11, 10); pg.style.fontSize = size + "pt";
-      var cont = split(pg);
-      if (cont) fit(cont, guard + 1, size);
-    }
-    view.classList.add("measuring");
-    kids(view).forEach(function (pg) { if (pg.classList.contains("pv-page") && !pg.classList.contains("pv-cont")) fit(pg, 0); });
-    view.classList.remove("measuring");
-  }
-
   // A copy of the on-screen itinerary (all tabs, light theme) laid out off-screen for capture
   function buildPdfView() {
     const old = $("#pdfView");
@@ -7989,7 +7903,6 @@ ${pv}
       pdfBusy = false;
     }
   }
-
 
   /* ---------- export & misc ---------- */
   function planText() {

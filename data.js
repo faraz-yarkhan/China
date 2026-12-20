@@ -8,10 +8,10 @@
 
 /* ---------- DATA REFRESH — updated by the weekly refresh (see tools/REFRESH.md) ---------- */
 const DATA_INFO = {
-  refreshed: "2026-12-14", // date the data below was last checked (YYYY-MM-DD)
+  refreshed: "2026-12-21", // date the data below was last checked (YYYY-MM-DD)
   // Mid-market rates to Australian dollars: A$ per 1 unit of local currency
-  audRates: { "¥": 0.227, "HK$": 0.193, "MOP": 0.187 },
-  ratesNote: "1 CNY ≈ A$0.227 · HK$1 ≈ A$0.193 · MOP 1 ≈ A$0.187 (mid-market)",
+  audRates: { "¥": 0.231, "HK$": 0.198, "MOP": 0.192 },
+  ratesNote: "1 CNY ≈ A$0.231 · HK$1 ≈ A$0.198 · MOP 1 ≈ A$0.192 (mid-market)",
   covers: "exchange rates, entry rules for Australians, Sydney flights, prices, opening days, hotels and halal food listings",
 };
 
@@ -504,10 +504,10 @@ const CITIES = {
       { n: "Golden Whip Stream", zh: "金鞭溪", t: ["nature", "relaxing", "family"], s: ["m", "e"], h: "2–3 h", c: "Included in park pass", ll: [29.3270, 110.4380], r: 2,
         d: "Flat 7 km walk along a clear stream beneath the pillars, with wild monkeys.",
         tip: "Keep food in your bag — the monkeys snatch.", x: "Inside the Forest Park – about 1 h by DiDi from your hotel to the Zhangjiajie Forest Park (south) gate." },
-      { n: "Tianmen Mountain & glass skywalk", zh: "天门山", t: ["adventure", "nature", "sightseeing"], s: ["full"], h: "Full day", c: "~¥258–278 incl. cable car", ll: [29.0500, 110.4800], r: 3,
-        x: "The cable car station is about 2 km from your hotel – a 3–5 min taxi. Book a time slot in advance.",
-        d: "One of the world's longest cable cars, cliff-side glass walkways, 99-bend road and the Heaven's Gate arch.",
-        tip: "Pick ticket line A or B carefully (direction of the loop). Avoid weekends." },
+      { n: "Tianmen Mountain & glass skywalk", zh: "天门山", t: ["adventure", "nature", "sightseeing"], s: ["full"], h: "Full day", c: "¥288 (incl. mountain transport)", ll: [29.0500, 110.4800], r: 3,
+        x: "The main cable car from the city station near your hotel is closed for renovation (since 13 Oct 2026, no reopening date). Only Line C runs: it starts and ends at the Mountain Gate (天门山山门) at the foot of the mountain and uses the express cableway both ways — DiDi there, and book a time slot in advance.",
+        d: "Cliff-side glass walkways, the 99-bend road and the Heaven's Gate arch; the summit is reached by the express cableway while the long main cable car is closed.",
+        tip: "Ticket sales 07:30–16:00, last entry 16:00 — start by early afternoon at the latest. Avoid weekends." },
       { n: "Grand Canyon Glass Bridge", zh: "张家界大峡谷玻璃桥", t: ["adventure"], s: ["m", "e"], h: "3 h", c: "~¥219", ll: [29.3990, 110.6990], r: 2,
         x: "DiDi about 1 h 15 min from your hotel (about 40 min from Wulingyuan) – best on a Wulingyuan day.",
         d: "Glass-bottomed bridge 300 m above a canyon, plus a slide down into the gorge.",
@@ -1045,7 +1045,7 @@ const SYD_FLIGHTS = {
   xa: { direct: false, airport: "Xi'an Xianyang (XIY)", text: "No nonstop. Connect in Guangzhou, Shanghai or Beijing (~14–17 h total)." },
   hz: { direct: false, airport: "Hangzhou Xiaoshan (HGH)", text: "No regular nonstop. Easiest: fly to Shanghai Pudong, then high-speed train to Hangzhou (~1 h from Hongqiao; ~2 h from Pudong)." },
   su: { direct: false, airport: "Shanghai (PVG/SHA)", text: "Fly to Shanghai Pudong (nonstop, ~11 h), then train to Suzhou (~1.5 h from Pudong)." },
-  sz: { direct: false, airport: "Shenzhen Bao'an (SZX)", text: "Shenzhen Airlines starts a nonstop Sydney–Shenzhen on 14 Dec 2026 (4 a week; ZH816 is scheduled to leave Sydney ~22:30 and land ~05:25 — check it is running for your dates). Otherwise fly to Hong Kong (~9.5 h) and take the high-speed train from West Kowloon (~15–20 min), or fly to Guangzhou." },
+  sz: { direct: false, airport: "Shenzhen Bao'an (SZX)", text: "Shenzhen Airlines has flown nonstop Sydney–Shenzhen since 14 Dec 2026 (about 9 h; 4 a week, 5 a week from 5 Jan 2027; ZH816 is scheduled to leave Sydney ~22:30 and land ~05:25 — check times for your dates). Otherwise fly to Hong Kong (~9.5 h) and take the high-speed train from West Kowloon (~15–20 min), or fly to Guangzhou." },
   gl: { direct: false, airport: "Guilin Liangjiang (KWL)", text: "No nonstop. Fly to Guangzhou (~9 h) and take the high-speed train (~2.5–3 h), or connect by air." },
   ys: { direct: false, airport: "Guilin Liangjiang (KWL)", text: "No nonstop. Fly to Guangzhou (~9 h), then high-speed train to Yangshuo (~2.5 h)." },
   fr: { direct: false, airport: "Zhangjiajie Hehua (DYG)", text: "No nonstop. Fly to Zhangjiajie (via Guangzhou, Shanghai or Chengdu), then the high-speed train from Zhangjiajie West to Furongzhen (~25 min)." },

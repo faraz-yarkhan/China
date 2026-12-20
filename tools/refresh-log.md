@@ -2,6 +2,36 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-21 — weekly data refresh
+**Changed**
+- Exchange rates (Wise mid-market, 20 Dec; Pluang/ixigo agree within 0.001): ¥1 = A$0.231 (was 0.227),
+  HK$1 = A$0.198 (was 0.193; Wise 0.1976, exchange-rates.org 0.1986), MOP 1 = A$0.192 (HK$ ÷ 1.03).
+- Sydney flights: Shenzhen Airlines' Sydney–Shenzhen nonstop did start on 14 Dec 2026 (~9 h, 4 a week, rising to
+  5 a week from 5 Jan 2027) — wording changed from "starts" to "has flown since" (people.cn, Shenzhen govt, CAPA).
+- Tianmen Mountain: the whole main cableway closed on 13 Oct 2026 for renovation (upper section since 6 Nov 2025),
+  no reopening date; only Line C runs (Mountain Gate, express cableway both ways). Ticket ¥288 (¥285 + ¥3
+  insurance, since Nov 2025); sales 07:30–16:00, last entry 16:00. Cost, getting-there text, description and tip
+  updated (chinafantasytravel, zhangjiajietravelchina, babagoeschina, discoveryzhangjiajie). Operator notice
+  (29 Sep 2026) only seen quoted second-hand.
+
+**Checked, unchanged**
+- Visa-free entry for Australians: 30 days per entry, to 31 Dec 2028 (Time Out, news24, boutiquechina) — the
+  scheduled task's prompt still says "2026"; the planner says 2028 (correct).
+- 240-hour transit: 57 countries, 65 ports (Shanghai govt, Aug 2026) — matches.
+- China online arrival card (s.nia.gov.cn, free, also NIA 12367 app / mini programs) — link and wording unchanged.
+- Australia Travel Declaration: pilot now Brisbane, Sydney, Melbourne; Perth and Adelaide before end 2026; all
+  airports by end 2027; paper IPC still used without an invitation — wording unchanged.
+- Alipay/WeChat Pay: no fee up to ¥200, 3% above (Wise, CKGSB, RealChinaTrip) — unchanged.
+- Peak Tram HK$116 return / HK$82 single (official, since 29 Dec 2025); Panda Base ¥55 (official);
+  Shanghai Tower ~¥180 — unchanged.
+
+**Not verified / left as is**
+- National Forest Park 4-day pass (¥225 in the planner; guides say ¥227 or ¥240) and Bailong Elevator (¥72 one way
+  in the planner; most guides say ¥65) — sources disagree, no official page found; left for next run.
+- Forbidden City / Mutianyu: no official 2026 price found in this run — unchanged.
+- Skipped this run (next run should start with these): hotels (item 6), halal food & mosques (7), intercity
+  routes and fares (8), climate (9), ratings (10).
+
 ## 2026-12-20 — back to yesterday's version (owner's choice)
 - The owner asked for the PDF download as it was yesterday and to set aside the last two hours' changes.
   app.js, index.html, china-trip-planner.html and tools/build.py are now identical to b73fbc4 (19 Dec 2026):

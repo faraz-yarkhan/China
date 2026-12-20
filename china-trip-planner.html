@@ -7753,9 +7753,11 @@ ${pv}
     });
   }
   let pdfBusy = false;
-  // A copy of the on-screen itinerary (all tabs, light theme) laid out off-screen for capture
-  function buildPdfView() {
-    const old = $("#pdfView");
+  // A copy of the on-screen itinerary (all tabs, light theme), laid out in a hidden desktop-width frame.
+  // Measuring and drawing both happen in that frame, so the PDF looks the same from a phone, a narrow window or a desktop.
+  const PDF_WIN = 1300;
+  async function buildPdfView() {
+    const old = $("#pdfFrame");
     if (old) old.parentNode.removeChild(old);
     const holder = document.createElement("div");
     holder.id = "pdfView";
@@ -7771,14 +7773,47 @@ ${pv}
     const gl = clone.querySelector("#glanceBox");
     if (gl) gl.insertAdjacentHTML("beforeend", notesLines("pdf-lines"));
     holder.appendChild(clone);
-    document.body.appendChild(holder);
+    const fr = document.createElement("iframe");
+    fr.id = "pdfFrame"; fr.setAttribute("aria-hidden", "true"); fr.tabIndex = -1; fr.title = "PDF layout";
+    fr.style.cssText = `position:absolute;left:-${PDF_WIN + 4000}px;top:0;width:${PDF_WIN}px;height:1200px;border:0;`;
+    document.body.appendChild(fr);
+    const d = fr.contentDocument;
+    const css = Array.prototype.map.call(document.querySelectorAll('link[rel="stylesheet"], style'), (n) => n.outerHTML).join("\n");
+    d.open();
+    d.write(`<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8">${css}<style>
+      html, body { margin: 0; padding: 0; background: #F3F4F2; }
+      body::before { display: none !important; }
+      #pdfView { position: static; left: auto; }
+      #pdfView .tbl-wrap { overflow: visible; }
+      #pdfView table { max-width: 100%; }
+    </style></head><body></body></html>`);
+    d.close();
+    const view = d.importNode(holder, true);
+    d.body.appendChild(view);
+    try { if (d.fonts && d.fonts.ready) await Promise.race([d.fonts.ready, new Promise((r) => setTimeout(r, 3000))]); } catch (e) { /* fonts optional */ }
+    await new Promise((r) => setTimeout(r, 60));
     // The blocks to place on pages, in reading order; headings stay with what follows
-    const blocks = [holder.querySelector(".mast")];
-    Array.prototype.forEach.call(clone.children, (el) => {
+    const vclone = view.lastElementChild;
+    const blocks = [view.querySelector(".mast")];
+    Array.prototype.forEach.call(vclone.children, (el) => {
       if (el.getAttribute("role") === "tabpanel" || el.id === "glanceBox") Array.prototype.forEach.call(el.children, (k) => { if (k.id === "glanceBox") Array.prototype.forEach.call(k.children, (g) => blocks.push(g)); else blocks.push(k); });
       else blocks.push(el);
     });
-    return { holder, blocks: blocks.filter((b) => b && b.offsetHeight > 0) };
+    return { frame: fr, doc: d, holder: view, blocks: blocks.filter((b) => b && b.offsetHeight > 0) };
+  }
+  // Boxes (bordered cards, panels, tables) inside a block, so a box split across pages can be closed and reopened
+  function pdfBoxes(block, win) {
+    const br = block.getBoundingClientRect(), out = [];
+    [block].concat(Array.prototype.slice.call(block.querySelectorAll("*"))).forEach((el) => {
+      const cs = win.getComputedStyle(el);
+      const lw = parseFloat(cs.borderLeftWidth) || 0, rw = parseFloat(cs.borderRightWidth) || 0;
+      if (!(lw > 0 && rw > 0 && cs.borderLeftStyle !== "none" && cs.borderRightStyle !== "none")) return;
+      const r = el.getBoundingClientRect();
+      if (r.height < 30 || r.width < 30) return;
+      const m = cs.borderLeftColor.match(/(\d+(?:\.\d+)?)/g) || [0, 0, 0];
+      out.push({ top: r.top - br.top, bottom: r.bottom - br.top, left: r.left - br.left, right: r.right - br.left, w: lw, rgb: [+m[0], +m[1], +m[2]] });
+    });
+    return out;
   }
 
   // Find a row near `y` (canvas pixels) that is plain background, so a long card is split between lines of text
@@ -7807,11 +7842,12 @@ ${pv}
       for (const src of PDF_LIBS) await loadScript(src);
       if (!window.html2canvas || !window.jspdf) throw new Error("libs");
       if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }
-      view = buildPdfView();
-      const SCALE = 1.35, PAPER = [243, 244, 242], Q = 0.78;
+      view = await buildPdfView();
+      const win = view.frame.contentWindow;
+      const SCALE = 1.5, PAPER = [243, 244, 242], Q = 0.8;
       const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
       const M = 10, PW = 210 - 2 * M, PH = 297 - 2 * M;           // printable area in mm
-      const pxToMm = PW / view.holder.querySelector(".mast").offsetWidth; // page width = the view's width
+      const pxToMm = PW / view.holder.offsetWidth;                // the frame's page width = A4 minus margins
       const paint = () => { pdf.setFillColor(PAPER[0], PAPER[1], PAPER[2]); pdf.rect(0, 0, 210, 297, "F"); };
       paint();
       let y = M, pages = 1;
@@ -7822,8 +7858,11 @@ ${pv}
       const slices = [];
       view.blocks.forEach((b, bi) => {
         const leaves = [];
+        // only break between parts that sit one under another (never between side-by-side columns)
+        const stacked = (kids) => kids.every((k, n) => n === 0 || k.getBoundingClientRect().top >= kids[n - 1].getBoundingClientRect().bottom - 1);
         const expand = (el) => {
-          if (el.offsetHeight * pxToMm > PH && el.children.length > 1) Array.prototype.forEach.call(el.children, (k) => { if (k.offsetHeight > 0) expand(k); });
+          const kids = Array.prototype.filter.call(el.children, (k) => k.offsetHeight > 0);
+          if (el.offsetHeight * pxToMm > PH * 0.3 && kids.length && el.tagName !== "TR" && stacked(kids)) kids.forEach(expand);
           else leaves.push(el);
         };
         expand(b);
@@ -7831,38 +7870,58 @@ ${pv}
         leaves.forEach((el, n) => {
           const top = n === 0 ? 0 : el.getBoundingClientRect().top - br.top;
           const next = leaves[n + 1] ? leaves[n + 1].getBoundingClientRect().top - br.top : br.height;
-          if (next - top > 0.5) slices.push({ bi, el, top, bottom: next, last: n === leaves.length - 1 });
+          if (next - top > 0.5) slices.push({ bi, el, top, bottom: next, first: n === 0, last: n === leaves.length - 1 });
         });
       });
+      const boxes = view.blocks.map((b) => pdfBoxes(b, win));
       const cls = (el, c) => el.classList && el.classList.contains(c);
       const isSection = (el) => el.tagName === "H2" && cls(el, "print-only");
       const isCity = (el) => cls(el, "city-band");
+      // each city's panel in "Hotels, halal food & things to do" and "Weather & what to wear" starts a page too
+      const isPanel = (sl) => sl.first && view.blocks[sl.bi].tagName === "SECTION" && cls(view.blocks[sl.bi], "panel") && /^pane-(stay|wx)$/.test(view.blocks[sl.bi].parentNode.id) && !!view.blocks[sl.bi].querySelector(":scope > h3 .han");
       const keepsWithNext = (el) => isSection(el) || isCity(el) || cls(el, "city-stay") || /^H[1-6]$/.test(el.tagName) || cls(el, "day-num") || cls(el, "day-title") || cls(el, "details-h") || cls(el, "wx") || cls(el, "tl-head") || cls(el, "slot-when");
       // 2. Draw each section once
       const drawn = [];
       for (let bi = 0; bi < view.blocks.length; bi++) {
         toast(`Making your PDF… ${Math.round((bi / view.blocks.length) * 100)}%`);
-        drawn.push(await window.html2canvas(view.blocks[bi], { scale: SCALE, backgroundColor: "rgb(" + PAPER.join(",") + ")", useCORS: true, logging: false, windowWidth: 1300 }));
+        drawn.push(await window.html2canvas(view.blocks[bi], { scale: SCALE, backgroundColor: "rgb(" + PAPER.join(",") + ")", useCORS: true, logging: false, windowWidth: PDF_WIN, windowHeight: 1200 }));
       }
       const hOf = (k) => (slices[k].bottom - slices[k].top) * pxToMm;
-      // 3. Place slices: sections and cities start a new page; nothing splits mid-text; headings stay with what follows
-      let atTop = true, prevSection = false;
+      // Close the boxes a page break cuts through (a line under them) and reopen them on the next page (a line above)
+      const edges = (bi, cutPx, xMm, yMm) => {
+        boxes[bi].forEach((bx) => {
+          if (!(bx.top < cutPx - 2 && bx.bottom > cutPx + 2)) return;
+          pdf.setDrawColor(bx.rgb[0], bx.rgb[1], bx.rgb[2]); pdf.setLineWidth(Math.max(0.2, bx.w * pxToMm));
+          pdf.line(xMm + bx.left * pxToMm, yMm, xMm + bx.right * pxToMm, yMm);
+        });
+      };
+      // 3. Place slices: sections, cities and city panels start a new page; nothing splits mid-text; headings stay with what follows
+      let atTop = true, prevSection = false, prevBi = -1;
       for (let k = 0; k < slices.length; k++) {
         const sl = slices[k], el = sl.el, block = view.blocks[sl.bi], src = drawn[sl.bi];
         const br = block.getBoundingClientRect();
         const xMm = M + (br.left - host.left) * pxToMm, wMm = br.width * pxToMm, hMm = hOf(k);
-        if ((isSection(el) || (isCity(el) && !prevSection)) && !atTop) { newPage(); atTop = true; }
+        let broke = false;
+        if ((isSection(el) || ((isCity(el) || isPanel(sl)) && !prevSection)) && !atTop) { newPage(); atTop = true; broke = true; }
         else {
           let need = hMm, j = k + 1;
           // don't strand a short closing line (e.g. "Back to the hotel") on its own page
-          if (slices[k + 1] && slices[k + 1].bi === sl.bi && slices[k + 1].last && hOf(k + 1) < 22) need += hOf(k + 1);
+          // (and the end of a card — "Back to the hotel" and the notes lines — goes with the part before it)
+          let tail = 0, t = k + 1;
+          while (t < slices.length && slices[t].bi === sl.bi) { tail += hOf(t); if (slices[t].last) break; t++; }
+          if (t < slices.length && slices[t].bi === sl.bi && tail < 60) need += tail;
           if (keepsWithNext(el)) {
             while (j < slices.length && keepsWithNext(slices[j].el) && !isSection(slices[j].el) && !isCity(slices[j].el)) { need += hOf(j); j++; }
-            // pieces can't be split, so reserve the whole next piece (unless it's taller than a page anyway)
-            if (j < slices.length) need += hOf(j) <= PH ? hOf(j) : 50;
+            // pieces can't be split, so reserve whole pieces after the heading: at least ~3 cm of what it introduces
+            let extra = 0;
+            while (j < slices.length && extra < 30 && !isSection(slices[j].el) && !isCity(slices[j].el)) { const h = hOf(j); need += h <= PH ? h : 50; extra += h; j++; }
           }
-          if (!atTop && need > M + PH - y) { newPage(); atTop = true; }
+          if (!atTop && need > M + PH - y) {
+            if (prevBi === sl.bi && !sl.first) edges(sl.bi, sl.top, xMm, y);
+            newPage(); atTop = true; broke = true;
+          }
         }
+        const reopen = broke && prevBi === sl.bi && !sl.first;
         // crop this slice out of the section's drawing
         const sy = Math.round(sl.top * SCALE), sh = Math.min(src.height - sy, Math.round((sl.bottom - sl.top) * SCALE));
         if (sh <= 0) continue;
@@ -7871,6 +7930,7 @@ ${pv}
         piece.getContext("2d").drawImage(src, 0, sy, src.width, sh, 0, 0, src.width, sh);
         if (hMm <= PH) {
           pdf.addImage(piece.toDataURL("image/jpeg", Q), "JPEG", xMm, y, wMm, hMm, undefined, "FAST");
+          if (reopen) edges(sl.bi, sl.top, xMm, y);
           y += hMm + (sl.last ? 4 : 0);
         } else {
           // A single part taller than a whole page (rare): split it at a blank line
@@ -7884,13 +7944,15 @@ ${pv}
             part.getContext("2d").drawImage(piece, 0, from, piece.width, cut - from, 0, 0, piece.width, cut - from);
             const partMm = ((cut - from) / SCALE) * pxToMm;
             pdf.addImage(part.toDataURL("image/jpeg", Q), "JPEG", xMm, y, wMm, partMm, undefined, "FAST");
+            if (from > 0 || reopen) edges(sl.bi, sl.top + from / SCALE, xMm, y);
             y += partMm; from = cut;
-            if (from < piece.height - 2) newPage();
+            if (from < piece.height - 2) { edges(sl.bi, sl.top + from / SCALE, xMm, y); newPage(); }
           }
           y += sl.last ? 4 : 0;
         }
         atTop = false;
         prevSection = isSection(el);
+        prevBi = sl.bi;
       }
       const ids = state.stops.map((x) => CITIES[x.city].name).filter((v, i, a) => a.indexOf(v) === i);
       const blob = pdf.output("blob");
@@ -7899,7 +7961,7 @@ ${pv}
     } catch (e) {
       toast("Couldn't make the PDF — it needs an internet connection the first time. You can also use Print → Save as PDF.");
     } finally {
-      if (view && view.holder.parentNode) view.holder.parentNode.removeChild(view.holder);
+      if (view && view.frame && view.frame.parentNode) view.frame.parentNode.removeChild(view.frame);
       pdfBusy = false;
     }
   }

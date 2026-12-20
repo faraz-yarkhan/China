@@ -1097,12 +1097,16 @@ table.wxsum td, table.wxmon td { vertical-align: top; }
 .day { scroll-margin-top: 64px; }
 .refresh { max-width: 1320px; margin: 28px auto 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 /* Printable Chinese "show this" cards (rendered off-screen, then saved as a PDF) */
-.pv-lines, .cs-lines { margin-top: 10px; break-inside: avoid; }
-.pv-lines b, .cs-lines b { display: block; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #586373); }
-.pv-lines span, .cs-lines span { display: block; height: 2.3em; border-bottom: 1px solid #B4BEC8; }
+.pv-lines, .pdf-lines, .cs-lines { margin-top: 10px; break-inside: avoid; }
+.pv-lines b, .pdf-lines b, .cs-lines b { display: block; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, #586373); }
+.pv-lines span, .pdf-lines span, .cs-lines span { display: block; height: 2.3em; border-bottom: 1px solid #B4BEC8; }
 .pv-lines b { font-size: .8em; }
+.pdf-lines span { height: 26px; }
 .cs-lines { margin-top: .8em; } .cs-lines b { font-size: .8em; color: #2E7D8C; } .cs-lines span { height: 1.9em; }
+#out .pdf-lines { display: none; } #pdfView .pdf-lines { display: block; }
 .pv-lines .dn-typed, .cs-lines .dn-typed { height: auto; min-height: 2.3em; padding: .85em 2px 2px; line-height: 1.35; overflow-wrap: anywhere; }
+.pdf-lines .dn-typed { height: auto; min-height: 26px; padding: 8px 2px 3px; line-height: 1.35; overflow-wrap: anywhere; }
+#printView .dn-typed, #pdfView .dn-typed { color: #17202B; }
 /* My notes: typed on each day card */
 .dnotes { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .dn-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -1115,6 +1119,7 @@ input[type=text].dn-line:focus { outline: none; border-bottom: 2px solid var(--s
 .dn-add { margin-top: 8px; border: 1px dashed var(--seal); background: transparent; color: var(--seal); border-radius: 8px; padding: 6px 12px; font: 600 13px var(--body); cursor: pointer; }
 .dn-add[hidden] { display: none; }
 .dn-static { margin-top: 14px; }
+#pdfView .glance table { font-size: 11px; } #pdfView .glance th, #pdfView .glance td { padding-top: 3px; padding-bottom: 3px; }
 .pv-conth { font-family: var(--display); font-size: 1.25em; font-weight: 700; margin: 2mm 0 3mm; color: #333; }
 #citySheetsView { position: absolute; left: -10000px; top: 0; width: 794px; }
 .citysheet { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #17202B; padding: 30px 34px 24px; overflow: hidden; font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; margin-bottom: 20px; }
@@ -1184,7 +1189,25 @@ input[type=text].dn-line:focus { outline: none; border-bottom: 2px solid var(--s
 body.pv-screen > *:not(#printView):not(#pvBar):not(.toast) { display: none !important; }
 body.pv-screen #printView { display: block; position: static; visibility: visible; width: auto; }
 body.pv-screen .pv-page { margin: 12px auto; padding: 10mm; box-shadow: 0 2px 12px rgba(0,0,0,.18); box-sizing: content-box; }
-/* Visible but off-screen while the PDF is drawn from the print pages */
+/* Off-screen copy used to measure page heights at A4 width */
+/* Copy of the planner page drawn into the PDF: off-screen, desktop width, always the light palette */
+#pdfView { position: absolute; left: -12000px; top: 0; width: 820px; background: #F3F4F2; padding: 0;
+  --paper: #F3F4F2; --card: #FFFFFF; --ink: #17202B; --muted: #586373; --line: #D9DDE1; --seal: #B3302A; --seal-soft: #F7E4E1;
+  --jade: #1D7556; --jade-soft: #E0F0E8; --gold: #8C620E; --gold-soft: #F5EBD6; --sky: #2B5C8A; --sky-soft: #E2ECF5;
+  --sea: #D9E6EF; --land: #F7F6F2; --coast: #98A6B3; --mapborder: #B4BEC8; color: var(--ink); color-scheme: light; }
+#pdfView .out { display: grid; gap: 14px; }
+#pdfView .mast { padding: 6px 0 4px; max-width: none; }
+#pdfView .mast h1 { font-size: 30px; }
+#pdfView .day { animation: none; }
+#pdfView .print-only { display: block; font-family: var(--display); font-size: 22px; margin: 6px 0 0; padding-bottom: 4px; border-bottom: 3px solid var(--seal); }
+#pdfView [hidden] { display: none !important; }
+/* html2canvas draws inset shadows as solid fills: use a plain border in the PDF */
+#pdfView .hotel.pick { box-shadow: none; border-width: 2px; }
+/* In the PDF, day cards use the stacked layout so they can break cleanly between parts */
+#pdfView .day { grid-template-columns: minmax(0, 1fr); }
+#pdfView .day-num { flex-direction: row; justify-content: flex-start; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 14px; gap: 10px; text-align: left; }
+#pdfView .day-num .stamp { width: 40px; height: 40px; font-size: 19px; }
+/* Visible but off-screen while the PDF is drawn */
 #printView.capturing { display: block; position: absolute; left: -10000px; top: 0; width: 190mm; }
 #printView.capturing .pv-page { margin: 0 0 20px; }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }

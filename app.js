@@ -5351,37 +5351,153 @@ ${pv}
     view.classList.remove("measuring");
   }
 
-  // The PDF is the print layout itself: one PDF page per printed page, nothing cut through
+  // A copy of the on-screen itinerary (all tabs, light theme) laid out off-screen for capture
+  function buildPdfView() {
+    const old = $("#pdfView");
+    if (old) old.parentNode.removeChild(old);
+    const holder = document.createElement("div");
+    holder.id = "pdfView";
+    const ids = state.stops.map((x) => CITIES[x.city].name).filter((v, i, a) => a.indexOf(v) === i);
+    holder.innerHTML = `<header class="mast"><div><h1>China & Hong Kong Trip Planner <span class="han">中国 · 香港</span></h1><p>${esc(state.days)}-day trip · ${esc(ids.join(", "))} · ${esc(refreshLine())}</p></div></header>`;
+    const clone = $("#out").cloneNode(true);
+    clone.removeAttribute("id");
+    clone.querySelectorAll(".tabs, .actions, .ask, .maplinks, .lmap-wrap, [data-tledit], .map-legend .btn, .tl-edit, .opts-more summary, script").forEach((n) => n.parentNode.removeChild(n));
+    clone.querySelectorAll("[role=tabpanel][hidden]").forEach((n) => n.removeAttribute("hidden"));
+    clone.querySelectorAll("details").forEach((n) => n.setAttribute("open", ""));
+    clone.querySelectorAll(".dnotes").forEach((n) => n.parentNode.removeChild(n));
+    clone.querySelectorAll("article.day .day-body").forEach((b) => { const m = String(b.parentNode.id).match(/day-(\d+)/); b.insertAdjacentHTML("beforeend", notesLines("pdf-lines", m ? +m[1] - 1 : null)); });
+    const gl = clone.querySelector("#glanceBox");
+    if (gl) gl.insertAdjacentHTML("beforeend", notesLines("pdf-lines"));
+    holder.appendChild(clone);
+    document.body.appendChild(holder);
+    // The blocks to place on pages, in reading order; headings stay with what follows
+    const blocks = [holder.querySelector(".mast")];
+    Array.prototype.forEach.call(clone.children, (el) => {
+      if (el.getAttribute("role") === "tabpanel" || el.id === "glanceBox") Array.prototype.forEach.call(el.children, (k) => { if (k.id === "glanceBox") Array.prototype.forEach.call(k.children, (g) => blocks.push(g)); else blocks.push(k); });
+      else blocks.push(el);
+    });
+    return { holder, blocks: blocks.filter((b) => b && b.offsetHeight > 0) };
+  }
+
+  // Find a row near `y` (canvas pixels) that is plain background, so a long card is split between lines of text
+  function quietRow(canvas, y, lookBack) {
+    const ctx = canvas.getContext("2d"), w = canvas.width;
+    for (let r = Math.floor(y); r > y - lookBack && r > 0; r--) {
+      const row = ctx.getImageData(0, r, w, 1).data;
+      let busy = 0;
+      for (let x = 8; x < w - 8; x += 6) {
+        const k = x * 4, a = row[k], g = row[k + 1], bl = row[k + 2];
+        const ref = row[32];
+        if (Math.abs(a - ref) + Math.abs(g - row[33]) + Math.abs(bl - row[34]) > 24) { if (++busy > 2) break; }
+      }
+      if (busy <= 2) return r;
+    }
+    return Math.floor(y);
+  }
+
   async function makePDF() {
     if (pdfBusy) return;
-    if (!lastPlan || !lastPrintArgs) return;
+    if (!lastPlan) return;
     pdfBusy = true;
-    let pv = null;
+    let view = null;
     try {
       toast("Making your PDF… (needs internet the first time)");
       for (const src of PDF_LIBS) await loadScript(src);
       if (!window.html2canvas || !window.jspdf) throw new Error("libs");
       if (editingDay != null) { const d = editingDay; editingDay = null; refreshDay(d); }
-      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* fonts optional */ } }
-      buildPrintView(lastPlan, lastPrintArgs);
-      pv = $("#printView");
-      pv.classList.add("capturing");
-      const pages = pv.querySelectorAll(".pv-page");
+      view = buildPdfView();
+      const SCALE = 1.35, PAPER = [243, 244, 242], Q = 0.78;
       const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
-      for (let k = 0; k < pages.length; k++) {
-        toast(`Making your PDF… ${Math.round((k / pages.length) * 100)}%`);
-        const cv = await window.html2canvas(pages[k], { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
-        let w = 190, h = (cv.height / cv.width) * w;
-        if (h > 277) { w = w * 277 / h; h = 277; } // never cut: a page that is still too tall is scaled to fit
-        if (k > 0) pdf.addPage();
-        pdf.addImage(cv.toDataURL("image/jpeg", 0.88), "JPEG", 10 + (190 - w) / 2, 10, w, h);
+      const M = 10, PW = 210 - 2 * M, PH = 297 - 2 * M;           // printable area in mm
+      const pxToMm = PW / view.holder.querySelector(".mast").offsetWidth; // page width = the view's width
+      const paint = () => { pdf.setFillColor(PAPER[0], PAPER[1], PAPER[2]); pdf.rect(0, 0, 210, 297, "F"); };
+      paint();
+      let y = M, pages = 1;
+      const newPage = () => { pdf.addPage(); paint(); y = M; pages++; };
+      // 1. Find where each section may break: between its parts, never through a line of text.
+      //    A section is drawn once; tall ones are cut into slices at the tops of their parts.
+      const host = view.holder.getBoundingClientRect();
+      const slices = [];
+      view.blocks.forEach((b, bi) => {
+        const leaves = [];
+        const expand = (el) => {
+          if (el.offsetHeight * pxToMm > PH && el.children.length > 1) Array.prototype.forEach.call(el.children, (k) => { if (k.offsetHeight > 0) expand(k); });
+          else leaves.push(el);
+        };
+        expand(b);
+        const br = b.getBoundingClientRect();
+        leaves.forEach((el, n) => {
+          const top = n === 0 ? 0 : el.getBoundingClientRect().top - br.top;
+          const next = leaves[n + 1] ? leaves[n + 1].getBoundingClientRect().top - br.top : br.height;
+          if (next - top > 0.5) slices.push({ bi, el, top, bottom: next, last: n === leaves.length - 1 });
+        });
+      });
+      const cls = (el, c) => el.classList && el.classList.contains(c);
+      const isSection = (el) => el.tagName === "H2" && cls(el, "print-only");
+      const isCity = (el) => cls(el, "city-band");
+      const keepsWithNext = (el) => isSection(el) || isCity(el) || cls(el, "city-stay") || /^H[1-6]$/.test(el.tagName) || cls(el, "day-num") || cls(el, "day-title") || cls(el, "details-h") || cls(el, "wx") || cls(el, "tl-head") || cls(el, "slot-when");
+      // 2. Draw each section once
+      const drawn = [];
+      for (let bi = 0; bi < view.blocks.length; bi++) {
+        toast(`Making your PDF… ${Math.round((bi / view.blocks.length) * 100)}%`);
+        drawn.push(await window.html2canvas(view.blocks[bi], { scale: SCALE, backgroundColor: "rgb(" + PAPER.join(",") + ")", useCORS: true, logging: false, windowWidth: 1300 }));
       }
+      const hOf = (k) => (slices[k].bottom - slices[k].top) * pxToMm;
+      // 3. Place slices: sections and cities start a new page; nothing splits mid-text; headings stay with what follows
+      let atTop = true, prevSection = false;
+      for (let k = 0; k < slices.length; k++) {
+        const sl = slices[k], el = sl.el, block = view.blocks[sl.bi], src = drawn[sl.bi];
+        const br = block.getBoundingClientRect();
+        const xMm = M + (br.left - host.left) * pxToMm, wMm = br.width * pxToMm, hMm = hOf(k);
+        if ((isSection(el) || (isCity(el) && !prevSection)) && !atTop) { newPage(); atTop = true; }
+        else {
+          let need = hMm, j = k + 1;
+          // don't strand a short closing line (e.g. "Back to the hotel") on its own page
+          if (slices[k + 1] && slices[k + 1].bi === sl.bi && slices[k + 1].last && hOf(k + 1) < 22) need += hOf(k + 1);
+          if (keepsWithNext(el)) {
+            while (j < slices.length && keepsWithNext(slices[j].el) && !isSection(slices[j].el) && !isCity(slices[j].el)) { need += hOf(j); j++; }
+            // pieces can't be split, so reserve the whole next piece (unless it's taller than a page anyway)
+            if (j < slices.length) need += hOf(j) <= PH ? hOf(j) : 50;
+          }
+          if (!atTop && need > M + PH - y) { newPage(); atTop = true; }
+        }
+        // crop this slice out of the section's drawing
+        const sy = Math.round(sl.top * SCALE), sh = Math.min(src.height - sy, Math.round((sl.bottom - sl.top) * SCALE));
+        if (sh <= 0) continue;
+        const piece = document.createElement("canvas");
+        piece.width = src.width; piece.height = sh;
+        piece.getContext("2d").drawImage(src, 0, sy, src.width, sh, 0, 0, src.width, sh);
+        if (hMm <= PH) {
+          pdf.addImage(piece.toDataURL("image/jpeg", Q), "JPEG", xMm, y, wMm, hMm, undefined, "FAST");
+          y += hMm + (sl.last ? 4 : 0);
+        } else {
+          // A single part taller than a whole page (rare): split it at a blank line
+          let from = 0;
+          while (from < piece.height - 2) {
+            const roomPx = ((M + PH - y) / pxToMm) * SCALE;
+            let cut = from + roomPx >= piece.height ? piece.height : quietRow(piece, from + roomPx, Math.min(260, roomPx * 0.4));
+            if (cut <= from + 20) cut = Math.min(piece.height, from + roomPx);
+            const part = document.createElement("canvas");
+            part.width = piece.width; part.height = cut - from;
+            part.getContext("2d").drawImage(piece, 0, from, piece.width, cut - from, 0, 0, piece.width, cut - from);
+            const partMm = ((cut - from) / SCALE) * pxToMm;
+            pdf.addImage(part.toDataURL("image/jpeg", Q), "JPEG", xMm, y, wMm, partMm, undefined, "FAST");
+            y += partMm; from = cut;
+            if (from < piece.height - 2) newPage();
+          }
+          y += sl.last ? 4 : 0;
+        }
+        atTop = false;
+        prevSection = isSection(el);
+      }
+      const ids = state.stops.map((x) => CITIES[x.city].name).filter((v, i, a) => a.indexOf(v) === i);
+      const blob = pdf.output("blob");
       const t = $(".toast"); if (t) t.hidden = true;
-      await offerFile(pdf.output("blob"), `China trip itinerary (${state.days} days).pdf`, "PDF", `${pages.length} A4 pages, the same as the printout: overview, route map, one page (or more) per day, key information, checklist and phrases.`);
+      await offerFile(blob, `China trip itinerary (${state.days} days).pdf`, "PDF", `${pages} A4 pages laid out like the planner page: summary and route map, day-by-day plans, map, hotels & halal food, before you go and phrases (${ids.join(", ")}). For a shorter version, use Print.`);
     } catch (e) {
       toast("Couldn't make the PDF — it needs an internet connection the first time. You can also use Print → Save as PDF.");
     } finally {
-      if (pv) pv.classList.remove("capturing");
+      if (view && view.holder.parentNode) view.holder.parentNode.removeChild(view.holder);
       pdfBusy = false;
     }
   }

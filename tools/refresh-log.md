@@ -2,6 +2,13 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-20 — Download PDF reverted to the screen-layout PDF (owner's choice)
+- makePDF, buildPdfView and quietRow restored exactly as in b73fbc4 (the full planner page — all tabs, stacked day
+  cards, typed notes — drawn onto A4), with all #pdfView / .pdf-lines styles. Checked: identical code, same page
+  count (65) and identical pages against b73fbc4 for the owner's plan.
+- Kept: the print layout's page-maker (pvPages: each section/day on a new page, continued pages), saved copies'
+  print/PDF, and the build stamp that refreshes a stale cached app.js.
+
 ## 2026-12-20 — stale cached code on the claude.ai page
 - A browser that kept the previous app.js in its cache ran the old screen-capture PDF against the new page (whose
   PDF styles had been removed), giving a desktop-width screenshot cut off at the right of A4.

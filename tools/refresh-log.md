@@ -2,6 +2,16 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-20 — print and PDF: whole pages, nothing cut
+- One page-maker for print, the planner's PDF and saved offline copies (`pvPages`): every section and every day
+  starts on a new A4 page; a page that nearly fits shrinks slightly, one that doesn't is split at 10 pt onto
+  "(continued)" pages — only between whole table rows, list items or blocks, headings kept with what follows.
+- "Download PDF" is now the print layout itself (one PDF page per printed page) instead of a sliced picture of the
+  screen; the old screen-capture PDF code and its styles are gone. Offline copies' PDF no longer slices pages.
+- Offline copies re-lay out their pages after edits (merge continued pages, rebuild, split again).
+- Request confirmations ("Request: … See day 5") are left out of the printed trip notes — working notes, not advice.
+- Print CSS keeps table rows, list items and paragraphs from breaking across sheets.
+
 ## 2026-12-19 — notes lines on printed pages
 - Five ruled "✎ Notes" lines at the foot of: the at-a-glance overview and every day page (print, offline copies and
   their PDF), each day and the at-a-glance table in the planner's PDF, each one-page city summary, and under each

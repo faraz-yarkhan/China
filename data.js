@@ -8,10 +8,10 @@
 
 /* ---------- DATA REFRESH — updated by the weekly refresh (see tools/REFRESH.md) ---------- */
 const DATA_INFO = {
-  refreshed: "2026-12-21", // date the data below was last checked (YYYY-MM-DD)
+  refreshed: "2026-12-28", // date the data below was last checked (YYYY-MM-DD)
   // Mid-market rates to Australian dollars: A$ per 1 unit of local currency
-  audRates: { "¥": 0.231, "HK$": 0.198, "MOP": 0.192 },
-  ratesNote: "1 CNY ≈ A$0.231 · HK$1 ≈ A$0.198 · MOP 1 ≈ A$0.192 (mid-market)",
+  audRates: { "¥": 0.229, "HK$": 0.196, "MOP": 0.190 },
+  ratesNote: "1 CNY ≈ A$0.229 · HK$1 ≈ A$0.196 · MOP 1 ≈ A$0.190 (mid-market)",
   covers: "exchange rates, entry rules for Australians, Sydney flights, prices, opening days, hotels and halal food listings",
 };
 
@@ -121,7 +121,7 @@ const CITIES = {
     depart: "PVG: leave 3.5 h before an international flight; DiDi ~60 min or Line 2 → Maglev. Hongqiao Railway Station (most high-speed trains): Line 2/10, ~40 min; arrive 45 min early. Some trains leave from Shanghai Station or Shanghai South, so check your ticket.",
     dishes: ["Halal mutton hotpot (Hongchangxing)", "Shengjian bao (pan-fried buns) — halal beef versions exist; regular ones are pork", "Scallion oil noodles (葱油拌面) — check the oil", "Lanzhou hand-pulled beef noodles", "Xinjiang lamb skewers"],
     halal: [
-      { n: "Hongchangxing (洪长兴) halal hotpot", ll: [31.2310, 121.4800], note: "Shanghai's century-old halal mutton hotpot brand, near People's Square / Yunnan Road." },
+      { n: "Hongchangxing (洪长兴) halal hotpot", ll: [31.2310, 121.4800], note: "Shanghai's century-old halal mutton hotpot brand, 288 Guangxi Rd N, near People's Square." },
       { n: "Xiaotaoyuan Mosque area (小桃园清真寺)", ll: [31.2245, 121.4875], note: "Halal bakery and snacks around the mosque, 10 min walk from Yu Garden." },
       { n: "Lanzhou noodle and Xinjiang restaurants", ll: null, note: "All over the city. Search 清真 on Dianping/Amap from wherever you are." },
     ],
@@ -493,7 +493,7 @@ const CITIES = {
     mosques: [],
     night: ["Early dinner at a 清真 noodle shop and rest — park days start early."],
     places: [
-      { n: "National Forest Park: Yuanjiajie & Bailong Elevator", zh: "袁家界 百龙天梯", t: ["nature", "adventure", "sightseeing"], s: ["full"], h: "Full day", c: "¥225 (4-day pass) + elevator ¥72 one way", ll: [29.3450, 110.4320], r: 3,
+      { n: "National Forest Park: Yuanjiajie & Bailong Elevator", zh: "袁家界 百龙天梯", t: ["nature", "adventure", "sightseeing"], s: ["full"], h: "Full day", c: "~¥225–240 (4-day pass) + Bailong Elevator ¥65 one way", ll: [29.3450, 110.4320], r: 3,
         x: "From your hotel near Tianmen: DiDi about 1 h–1 h 15 min (roughly ¥120–150) to the Wulingyuan entrance, or the bus from Zhangjiajie central bus station to Wulingyuan (~1 h). Leave by 7:00. Free eco-buses inside the park.",
         d: "The Avatar Hallelujah Mountain, First Bridge Under Heaven and the 326 m Bailong glass elevator.",
         tip: "Enter at 7:00. Your ticket is tied to your passport and fingerprint for 4 days. Wear good shoes." },

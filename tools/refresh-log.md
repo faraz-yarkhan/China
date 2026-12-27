@@ -2,6 +2,30 @@
 
 Newest first. Each daily refresh adds an entry (see `tools/REFRESH.md`).
 
+## 2026-12-28 — weekly data refresh
+**Changed**
+- Exchange rates (27 Dec, mid-market): ¥1 = A$0.229 (was 0.231; Pexx 0.2285, ixigo/currency.wiki 0.2295),
+  HK$1 = A$0.196 (was 0.198; Pluang 0.1955, currency.wiki 0.1956), MOP 1 = A$0.190 (HK$ ÷ 1.03).
+- Bailong Elevator: ¥65 one way (was ¥72 — that is the Tianzi Mountain cableway's fare). National Forest Park
+  4-day pass shown as "~¥225–240" (guides quote ¥225–240; no official page found) (zhangjiajieguide,
+  chinasurvivalkit, zhangjiajiechinatour, chinadiscovery).
+- Hongchangxing halal hotpot: address 288 Guangxi Rd N, near People's Square (City News Service Feb 2026, listing).
+
+**Checked, unchanged**
+- Visa-free entry for Australians: 30 days, to 31 Dec 2028 — no newer change found. Smartraveller China: no
+  December update found (latest dated Aug 2026: "high degree of caution"; Gyirong County, Tibet restricted).
+- Hotels (item 6, carried over): Guo Ji Yi Yuan (48 Wangfujing), Hanting Jiujiang Rd, Holiday Inn Express Chengdu
+  Tianfu Square (52 Jindun Rd) all still listed and taking bookings.
+- Halal (item 7, carried over): Donglaishun Wangfujing still certified halal (HalalSpy Mar 2026, Zabihah).
+- Intercity (item 8, carried over): Beijing–Shanghai fastest 4 h 18 min, 2nd class ~¥553–673; Guangzhou South–
+  West Kowloon 44–50 min, ¥185–215; Zhangjiajie West–Chengdu East fastest ~4 h; TurboJET HK$194/212, night HK$242
+  (since 25 Apr 2026) — all match.
+
+**Not verified / skipped**
+- Other halal places and mosques, the Gary Executive Apartment (Shenzhen) and Hilton Garden Inn (Zhangjiajie),
+  climate (9) and ratings (10) not re-checked this run — next run should start with these.
+- Places other than those above: no new price checks this week.
+
 ## 2026-12-21 — weekly data refresh
 **Changed**
 - Exchange rates (Wise mid-market, 20 Dec; Pluang/ixigo agree within 0.001): ¥1 = A$0.231 (was 0.227),
